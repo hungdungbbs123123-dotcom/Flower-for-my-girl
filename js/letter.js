@@ -50,15 +50,28 @@
     var editBtn = $('edit');
     var saveBtn = $('sv');
     var closeBtn = $('cls');
+    var iq = $('iq');
+    var ipass = $('ipass');
+    var passHintEl = $('pass-hint');
+    var clearPassBtn = $('clr-pass');
+    var lockBox = $('lock-box');
+    var lockQ = $('lock-q');
+    var lockForm = $('lock-form');
+    var lockIn = $('lock-in');
+    var lockErr = $('lock-err');
+    var lockCloseBtn = $('lock-cls');
 
-    var data = Object.assign({}, CFG.DEFAULT_LETTER);
+    var data = Object.assign({ qq: '', qh: '' }, CFG.DEFAULT_LETTER);
     var timer = null;
     var openTimer = null;
     var isView = false;
+    var unlocked = false;
 
     ito.maxLength = LIMITS.MAX_NAME_LEN;
     ifrom.maxLength = LIMITS.MAX_NAME_LEN;
     imsg.maxLength = LIMITS.MAX_MSG_LEN;
+    if (iq) iq.maxLength = LIMITS.MAX_QUESTION_LEN;
+    if (ipass) ipass.maxLength = LIMITS.MAX_PASS_LEN;
 
     function stopTyping() {
       if (timer) {
@@ -115,6 +128,38 @@
       ito.value = data.to;
       imsg.value = data.msg;
       ifrom.value = data.from;
+      if (iq) iq.value = data.qq || '';
+      if (ipass) ipass.value = '';
+      if (passHintEl) {
+        passHintEl.textContent = data.qh
+          ? 'Đang có mật khẩu bảo vệ thư (nhập mới để đổi, hoặc bấm Xóa khóa).'
+          : 'Để trống nếu muốn mở thư tự do không cần mật khẩu.';
+      }
+      if (clearPassBtn) {
+        clearPassBtn.hidden = !data.qh;
+      }
+    }
+
+    function showLetterNow() {
+      if (lockBox) lockBox.hidden = true;
+      letter.classList.add('show');
+      typeIt();
+      if (opts.onLetterShown) opts.onLetterShown();
+    }
+
+    function showLockPrompt() {
+      if (!lockBox) {
+        showLetterNow();
+        return;
+      }
+      if (lockQ) {
+        lockQ.textContent = data.qq || 'Nhập mật khẩu để mở bức thư bí mật 🔒';
+      }
+      if (lockIn) lockIn.value = '';
+      if (lockErr) lockErr.textContent = '';
+      lockBox.classList.remove('shake');
+      lockBox.hidden = false;
+      if (lockIn) lockIn.focus();
     }
 
     function openEnvelope() {
@@ -123,6 +168,7 @@
       env.hidden = false;
       env.className = 'env';
       letter.className = 'letter';
+      if (lockBox) lockBox.hidden = true;
       edEl.hidden = true;
       editBtn.hidden = isView;
     }
@@ -133,6 +179,7 @@
       ov.hidden = false;
       env.className = 'env open done';
       env.hidden = true;
+      if (lockBox) lockBox.hidden = true;
       letter.className = 'letter show';
       renderInstant();
       populateInputs();
@@ -144,6 +191,7 @@
       stopTyping();
       ov.hidden = true;
       edEl.hidden = true;
+      if (lockBox) lockBox.hidden = true;
     }
 
     env.onclick = function () {
@@ -154,11 +202,55 @@
       var delay = prefersReducedMotion() ? 50 : 900;
       openTimer = setTimeout(function () {
         env.classList.add('done');
-        letter.classList.add('show');
-        typeIt();
-        if (opts.onLetterShown) opts.onLetterShown();
+        if (isView && data.qh && !unlocked) {
+          showLockPrompt();
+        } else {
+          showLetterNow();
+        }
       }, delay);
     };
+
+    if (lockForm) {
+      lockForm.onsubmit = async function (e) {
+        e.preventDefault();
+        if (!data.qh) {
+          unlocked = true;
+          showLetterNow();
+          return;
+        }
+        var ans = lockIn ? lockIn.value : '';
+        var h = await global.BQ_SHARE.hashPassphrase(ans);
+        if (h && h === data.qh) {
+          unlocked = true;
+          showLetterNow();
+        } else {
+          if (lockErr) lockErr.textContent = 'Chưa đúng rồi, thử lại nhé 💭';
+          if (lockBox) {
+            lockBox.classList.remove('shake');
+            void lockBox.offsetWidth;
+            lockBox.classList.add('shake');
+          }
+          if (lockIn) lockIn.select();
+        }
+      };
+    }
+
+    if (lockCloseBtn) {
+      lockCloseBtn.onclick = close;
+    }
+
+    if (clearPassBtn) {
+      clearPassBtn.onclick = function () {
+        data.qq = '';
+        data.qh = '';
+        if (iq) iq.value = '';
+        if (ipass) ipass.value = '';
+        clearPassBtn.hidden = true;
+        if (passHintEl) {
+          passHintEl.textContent = 'Đã gỡ khóa thư — bấm Lưu & xem lại để áp dụng.';
+        }
+      };
+    }
 
     closeBtn.onclick = close;
 
@@ -175,13 +267,22 @@
       if (!edEl.hidden) ito.focus();
     };
 
-    saveBtn.onclick = function () {
+    saveBtn.onclick = async function () {
       if (isView) return;
       var to = trimGraphemes(ito.value.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.to;
       var msg = trimGraphemes(imsg.value.trim(), LIMITS.MAX_MSG_LEN) || CFG.DEFAULT_LETTER.msg;
       var from = trimGraphemes(ifrom.value.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.from;
+      var qq = iq ? trimGraphemes(iq.value.trim(), LIMITS.MAX_QUESTION_LEN) : '';
+      var rawPass = ipass ? ipass.value : '';
+      var qh = data.qh || '';
+      if (rawPass.trim()) {
+        qh = await global.BQ_SHARE.hashPassphrase(rawPass);
+      } else if (!qh) {
+        qq = '';
+      }
 
-      data = { to: to, msg: msg, from: from };
+      data = { to: to, msg: msg, from: from, qq: qq, qh: qh };
+      unlocked = false;
       edEl.hidden = true;
       renderInstant();
       if (opts.onSave) opts.onSave(Object.assign({}, data));
@@ -192,8 +293,11 @@
         data = {
           to: trimGraphemes(next && next.to ? String(next.to) : CFG.DEFAULT_LETTER.to, LIMITS.MAX_NAME_LEN),
           from: trimGraphemes(next && next.from ? String(next.from) : CFG.DEFAULT_LETTER.from, LIMITS.MAX_NAME_LEN),
-          msg: trimGraphemes(next && next.msg ? String(next.msg) : CFG.DEFAULT_LETTER.msg, LIMITS.MAX_MSG_LEN)
+          msg: trimGraphemes(next && next.msg ? String(next.msg) : CFG.DEFAULT_LETTER.msg, LIMITS.MAX_MSG_LEN),
+          qq: next && next.qq ? trimGraphemes(String(next.qq), LIMITS.MAX_QUESTION_LEN) : '',
+          qh: next && next.qh ? String(next.qh) : ''
         };
+        unlocked = false;
         toEl.textContent = data.to;
         fromEl.textContent = '— ' + data.from;
         if (!ov.hidden && letter.classList.contains('show')) {
@@ -205,6 +309,7 @@
       },
       setView: function (v) {
         isView = !!v;
+        unlocked = false;
         editBtn.hidden = isView;
         if (isView) edEl.hidden = true;
       },

@@ -366,8 +366,73 @@
     }
   }
 
-  function drawWrap(ctx, a, cx, B, S) {
+  /* Draws decorative foliage behind the flower bouquet (eucalyptus or fern sprigs). */
+  function drawGreenery(ctx, accentId, a, cx, cy, B, S, t) {
+    if (!accentId || accentId === 'none' || accentId === 'glow' || a <= 0) return;
+    var isFerns = accentId === 'ferns';
+    var sprigAngles = [-0.88, -0.52, -0.18, 0.18, 0.52, 0.88];
+    var originX = cx;
+    var originY = B.y - S * 0.12;
+
+    ctx.save();
+    ctx.globalAlpha = a * 0.92;
+
+    sprigAngles.forEach(function (baseAng, idx) {
+      var sway = Math.sin(t * 1.15 + idx * 1.3) * 0.03;
+      var ang = baseAng + sway;
+      var len = S * (idx % 2 === 0 ? 0.62 : 0.54);
+      var tipX = originX + Math.sin(ang) * len;
+      var tipY = originY - Math.cos(ang) * len * 0.92;
+
+      ctx.strokeStyle = isFerns ? '#4c8e58' : '#5f9a78';
+      ctx.lineWidth = Math.max(1.4, S * 0.008);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.quadraticCurveTo(
+        (originX + tipX) / 2 + Math.cos(ang) * S * 0.04,
+        (originY + tipY) / 2,
+        tipX,
+        tipY
+      );
+      ctx.stroke();
+
+      var pairs = isFerns ? 6 : 5;
+      for (var j = 1; j <= pairs; j++) {
+        var frac = 0.36 + (j / (pairs + 0.5)) * 0.6;
+        var lx = originX + (tipX - originX) * frac;
+        var ly = originY + (tipY - originY) * frac;
+        var leafLen = S * (isFerns ? 0.068 : 0.052) * (1.12 - frac * 0.35);
+        var leafW = S * (isFerns ? 0.017 : 0.028) * (1.1 - frac * 0.25);
+
+        [-1, 1].forEach(function (side) {
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(ang + side * (isFerns ? 0.92 : 0.78));
+          if (isFerns) {
+            pet(ctx, leafLen, leafW, 0, '#9bd69f', '#3d7e4d');
+          } else {
+            /* Rounded silvery-green eucalyptus leaf. */
+            var eg = ctx.createLinearGradient(0, 0, 0, -leafLen);
+            eg.addColorStop(0, '#4f8569');
+            eg.addColorStop(1, '#98cbb0');
+            ctx.fillStyle = eg;
+            ctx.beginPath();
+            ctx.ellipse(0, -leafLen * 0.52, leafW, leafLen * 0.5, 0, 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+    });
+
+    ctx.restore();
+  }
+
+  function drawWrap(ctx, a, cx, B, S, wrapId, ribbonId) {
     if (a <= 0) return;
+    var wrap = (CFG.WRAP_MAP && CFG.WRAP_MAP[wrapId]) || CFG.WRAPS[0];
+    var ribbon = (CFG.RIBBON_MAP && CFG.RIBBON_MAP[ribbonId]) || CFG.RIBBONS[0];
     var pw = S * 0.34;
     var ty = B.y - S * 0.27;
     var by = B.y + S * 0.14;
@@ -384,21 +449,21 @@
     p.quadraticCurveTo(cx - pw * 0.5, ty - S * 0.035, cx - pw, ty);
 
     var g = ctx.createLinearGradient(cx - pw, ty, cx + pw, by);
-    g.addColorStop(0, '#f1d4ae');
-    g.addColorStop(1, '#d3a674');
+    g.addColorStop(0, wrap.c1);
+    g.addColorStop(1, wrap.c2);
     ctx.fillStyle = g;
     ctx.fill(p);
 
     ctx.save();
     ctx.clip(p);
-    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    ctx.fillStyle = wrap.hi;
     ctx.beginPath();
     ctx.moveTo(cx, by);
     ctx.lineTo(cx - pw * 0.1, ty);
     ctx.lineTo(cx + pw, ty);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(120,70,30,.25)';
+    ctx.strokeStyle = wrap.line;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(cx, by);
@@ -406,7 +471,7 @@
     ctx.stroke();
 
     var yr = ty + (by - ty) * 0.36;
-    ctx.fillStyle = '#e0577d';
+    ctx.fillStyle = ribbon.band;
     ctx.fillRect(cx - pw, yr - S * 0.017, pw * 2, S * 0.034);
     ctx.restore();
 
@@ -414,7 +479,7 @@
     ctx.save();
     ctx.translate(cx, yr2);
     var k = S;
-    ctx.fillStyle = '#d6386d';
+    ctx.fillStyle = ribbon.bow;
     [1, -1].forEach(function (s) {
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -426,7 +491,7 @@
       ctx.lineTo(s * k * 0.015, k * 0.09);
       ctx.fill();
     });
-    dot(ctx, 0, 0, k * 0.017, '#b01f3f');
+    dot(ctx, 0, 0, k * 0.017, ribbon.knot);
     ctx.restore();
 
     ctx.restore();
@@ -457,6 +522,7 @@
     dot: dot,
     drawHead: drawHead,
     drawStem: drawStem,
+    drawGreenery: drawGreenery,
     drawWrap: drawWrap,
     createIconCanvas: createIconCanvas
   };

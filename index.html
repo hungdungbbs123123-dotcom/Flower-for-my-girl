@@ -21,6 +21,7 @@
   <script defer src="js/scene.js"></script>
   <script defer src="js/letter.js"></script>
   <script defer src="js/music.js"></script>
+  <script defer src="js/qr.js"></script>
   <script defer src="js/share.js"></script>
   <script defer src="js/app.js"></script>
 </head>
@@ -28,6 +29,7 @@
   <canvas id="c" aria-label="Bó hoa tương tác"></canvas>
 
   <div class="top-utils">
+    <button type="button" class="pill-btn" id="sbtn" aria-label="Lưu ảnh bó hoa">📸 Lưu ảnh</button>
     <button type="button" class="pill-btn" id="mbtn" aria-label="Bật hoặc tắt nhạc">🔇 Không nhạc</button>
     <button type="button" class="pill-btn icon-only" id="tbtn" aria-label="Đổi giao diện sáng tối">🌙</button>
   </div>
@@ -48,6 +50,7 @@
       <div class="tabs" role="tablist">
         <button type="button" class="tab-btn on" role="tab" aria-selected="true" data-tab="flowers">🌸 Hoa</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="colors">🎨 Màu</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="decor">🎀 Trang trí</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="music">🎵 Nhạc</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="actions">✨ Thao tác</button>
         <span class="badge" id="flower-count" title="Số lượng hoa trong bó">9/40</span>
@@ -70,8 +73,36 @@
         </div>
       </div>
 
+      <div class="tab-panel" data-panel="decor" hidden>
+        <div class="decor-stack">
+          <div class="decor-row">
+            <span class="decor-lbl">Giấy gói</span>
+            <div class="sw-row" id="wraps"></div>
+          </div>
+          <div class="decor-row">
+            <span class="decor-lbl">Dải nơ</span>
+            <div class="sw-row" id="ribbons"></div>
+          </div>
+          <div class="decor-row">
+            <span class="decor-lbl">Phụ kiện</span>
+            <div class="chips-scroll" id="accents"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="tab-panel" data-panel="music" hidden>
         <div class="chips-scroll" id="tracks"></div>
+        <div class="custom-music" id="custom-music-box" hidden>
+          <div class="custom-music-row">
+            <input id="music-url" type="url" placeholder="Dán link file nhạc trực tiếp (https://.../nhac.mp3)" maxlength="500" aria-label="Link nhạc ngoài">
+            <button type="button" class="act main" id="music-apply">Nghe thử</button>
+            <label class="act file-lbl" title="Chọn file nhạc từ máy để nghe thử">
+              📁 Chọn file
+              <input id="music-file" type="file" accept="audio/*" hidden>
+            </label>
+          </div>
+          <p class="music-note" id="music-note">Dùng link trực tiếp (.mp3, .m4a, .ogg) để người nhận link cũng nghe được. Nếu chọn file từ máy chỉ nghe thử được trên máy bạn (muốn gửi kèm hãy tải file vào thư mục assets/music/ trên GitHub).</p>
+        </div>
       </div>
 
       <div class="tab-panel" data-panel="actions" hidden>
@@ -96,6 +127,14 @@
       <h3 id="sh-title">Liên kết bó hoa của bạn</h3>
       <p>Gửi đường dẫn bên dưới cho người nhận: họ sẽ thấy đúng bó hoa, lời chúc và bản nhạc bạn đã chọn mà không thể chỉnh sửa.</p>
       <textarea id="sh-url" readonly rows="3" aria-label="Liên kết chia sẻ"></textarea>
+      <div class="sh-qr-wrap" id="sh-qr-wrap">
+        <canvas id="sh-qr" width="200" height="200" aria-label="Mã QR chia sẻ bó hoa"></canvas>
+        <div class="sh-qr-info">
+          <p class="sh-qr-cap">Quét mã QR hoặc tải ảnh mã QR để in lên thiệp / gửi qua tin nhắn.</p>
+          <button type="button" id="sh-qr-dl">⬇ Tải mã QR</button>
+        </div>
+      </div>
+      <p class="sh-warn" id="sh-qr-err" hidden>Liên kết quá dài để tạo mã QR — bạn hãy sao chép đường dẫn ở trên nhé.</p>
       <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm tra lại sau khi gửi.</p>
       <p class="sh-hint" id="sh-hint" role="status"></p>
       <div class="lact">
@@ -127,6 +166,18 @@
         <div class="seal">♥</div>
         <div class="hint">chạm vào phong bì để mở</div>
       </div>
+      <div class="shbox lock-box" id="lock-box" hidden>
+        <h3>🔒 Thư có khóa bí mật</h3>
+        <p id="lock-q"></p>
+        <form id="lock-form" class="lock-form">
+          <input id="lock-in" type="text" placeholder="Nhập câu trả lời / mật khẩu..." autocomplete="off">
+          <p class="sh-warn" id="lock-err"></p>
+          <div class="lact">
+            <button type="button" id="lock-cls">Đóng</button>
+            <button type="submit" class="p">🔓 Mở thư</button>
+          </div>
+        </form>
+      </div>
       <div class="letter" id="letter">
         <div class="to">Gửi <span id="to"></span>,</div>
         <p id="msg"></p>
@@ -135,6 +186,13 @@
           <input id="ito" placeholder="Tên người nhận (tối đa 60 ký tự)" maxlength="60">
           <textarea id="imsg" placeholder="Lời chúc của bạn (tối đa 1000 ký tự)" maxlength="1000"></textarea>
           <input id="ifrom" placeholder="Người gửi (tối đa 60 ký tự)" maxlength="60">
+          <div class="ed-lock-sep">Khóa thư bí mật (tùy chọn)</div>
+          <input id="iq" placeholder="Câu hỏi gợi ý (VD: Ngày đầu mình gặp nhau?)" maxlength="120">
+          <div class="ed-pass-row">
+            <input id="ipass" type="text" placeholder="Đáp án / mật khẩu mở thư" maxlength="60">
+            <button type="button" id="clr-pass" hidden>Xóa khóa</button>
+          </div>
+          <p class="pass-hint" id="pass-hint"></p>
           <div class="lact"><button type="button" class="p" id="sv">Lưu &amp; xem lại</button></div>
         </div>
         <div class="lact">

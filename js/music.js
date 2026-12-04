@@ -71,6 +71,7 @@
   function createMusicController(callbacks) {
     var cb = callbacks || {};
     var trackId = 'none';
+    var customUrl = '';
     var muted = false;
     var playing = false;
     var pausedByVisibility = false;
@@ -89,6 +90,12 @@
 
     function getTrack(id) {
       return CFG.TRACK_MAP[id] || CFG.TRACK_MAP.none;
+    }
+
+    function getActiveSrc() {
+      var tr = getTrack(trackId);
+      if (tr.id === 'custom') return customUrl || null;
+      return tr.src || null;
     }
 
     function ensureContext() {
@@ -212,11 +219,25 @@
 
     function startAudioFile(src) {
       stopSynth();
+      if (!src) {
+        stop();
+        return;
+      }
       if (!audioEl) {
         audioEl = new Audio();
         audioEl.loop = true;
+        audioEl.preload = 'auto';
+        audioEl.addEventListener('error', function () {
+          if (playing && getActiveSrc()) {
+            playing = false;
+            notify();
+            if (cb.onError) {
+              cb.onError('Không phát được file/link nhạc này. Hãy dùng link trực tiếp (.mp3, .m4a, .ogg) hoặc đặt file vào assets/music/.');
+            }
+          }
+        });
       }
-      if (audioEl.src.indexOf(src) === -1) {
+      if (audioEl.src !== src) {
         audioEl.src = src;
       }
       audioEl.muted = muted;
@@ -246,13 +267,14 @@
 
     function play() {
       var tr = getTrack(trackId);
-      if (tr.id === 'none') {
+      var src = getActiveSrc();
+      if (tr.id === 'none' || (tr.id === 'custom' && !src)) {
         stop();
         return;
       }
       playing = true;
-      if (tr.src) {
-        startAudioFile(tr.src);
+      if (src) {
+        startAudioFile(src);
       } else {
         stopAudioEl();
         startSynth();
@@ -279,7 +301,8 @@
 
     function setTrack(id, shouldPreview) {
       trackId = getTrack(id).id;
-      if (trackId === 'none') {
+      var src = getActiveSrc();
+      if (trackId === 'none' || (trackId === 'custom' && !src)) {
         stop();
       } else if (shouldPreview) {
         muted = false;
@@ -293,14 +316,36 @@
       }
     }
 
+    function setCustomUrl(url, shouldPreview) {
+      customUrl = typeof url === 'string' ? url.trim() : '';
+      if (trackId === 'custom') {
+        if (!customUrl) {
+          stop();
+        } else if (shouldPreview) {
+          muted = false;
+          play();
+        } else if (playing) {
+          play();
+        } else {
+          notify();
+        }
+      }
+    }
+
+    function hasPlayableTrack() {
+      if (trackId === 'none') return false;
+      if (trackId === 'custom') return !!customUrl;
+      return true;
+    }
+
     function toggleMute() {
       clearFirstTapArm();
-      if (trackId !== 'none' && !playing && !muted) {
+      if (hasPlayableTrack() && !playing && !muted) {
         play();
         return;
       }
       muted = !muted;
-      if (trackId !== 'none') {
+      if (hasPlayableTrack()) {
         if (!muted && !playing) {
           play();
         } else {
@@ -316,14 +361,14 @@
     function unlockAndStart() {
       if (!autoplayArmed) return;
       autoplayArmed = false;
-      if (trackId !== 'none' && !muted) {
+      if (hasPlayableTrack() && !muted) {
         play();
       }
     }
 
     function armFirstTapAutoplay() {
       clearFirstTapArm();
-      if (trackId === 'none') return;
+      if (!hasPlayableTrack()) return;
       autoplayArmed = true;
       var handler = function (e) {
         /* If user explicitly clicked the mute button, let toggleMute handle it. */
@@ -361,8 +406,8 @@
             ctx.resume().catch(function () {});
             nextNoteTime = ctx.currentTime + 0.05;
           }
-          var tr = getTrack(trackId);
-          if (tr.src && audioEl) {
+          var src = getActiveSrc();
+          if (src && audioEl) {
             audioEl.play().catch(function () {});
           }
         }
@@ -371,9 +416,14 @@
 
     return {
       setTrack: setTrack,
+      setCustomUrl: setCustomUrl,
+      getCustomUrl: function () {
+        return customUrl;
+      },
       getTrackId: function () {
         return trackId;
       },
+      hasPlayableTrack: hasPlayableTrack,
       play: play,
       stop: stop,
       toggleMute: toggleMute,
@@ -387,7 +437,7 @@
       },
       armFirstTapAutoplay: armFirstTapAutoplay,
       unlockFromUserAction: function () {
-        if (trackId !== 'none' && !muted && !playing) {
+        if (hasPlayableTrack() && !muted && !playing) {
           clearFirstTapArm();
           play();
         }

@@ -60,6 +60,53 @@
     return typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
   }
 
+  function normalizeAnswer(str) {
+    return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function fallbackHash(str) {
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= ch + i;
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+  }
+
+  async function hashPassphrase(answer) {
+    var norm = normalizeAnswer(answer);
+    if (!norm) return '';
+    if (global.crypto && global.crypto.subtle && typeof global.crypto.subtle.digest === 'function') {
+      try {
+        var data = new TextEncoder().encode('bq_v1:' + norm);
+        var buf = await global.crypto.subtle.digest('SHA-256', data);
+        var bytes = new Uint8Array(buf);
+        var hex = '';
+        for (var i = 0; i < 8; i++) {
+          hex += bytes[i].toString(16).padStart(2, '0');
+        }
+        return hex;
+      } catch (_) {}
+    }
+    return fallbackHash('bq_v1:' + norm);
+  }
+
+  function isValidExternalAudioUrl(url) {
+    if (typeof url !== 'string') return false;
+    var trimmed = url.trim();
+    if (!trimmed || trimmed.length > LIMITS.MAX_AUDIO_URL_LEN) return false;
+    try {
+      var parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (_) {
+      return false;
+    }
+  }
+
   function validatePayload(obj, allowEmptyFlowers) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
       throw new Error('Invalid payload object');
@@ -81,6 +128,60 @@
       trackId = obj.m;
     } else {
       throw new Error('Unknown music track');
+    }
+
+    var wrapId = 'kraft';
+    if (obj.w !== undefined) {
+      if (typeof obj.w === 'string' && CFG.WRAP_MAP[obj.w]) {
+        wrapId = obj.w;
+      } else {
+        throw new Error('Unknown wrap style');
+      }
+    }
+
+    var ribbonId = 'rose';
+    if (obj.r !== undefined) {
+      if (typeof obj.r === 'string' && CFG.RIBBON_MAP[obj.r]) {
+        ribbonId = obj.r;
+      } else {
+        throw new Error('Unknown ribbon style');
+      }
+    }
+
+    var accentId = 'none';
+    if (obj.a !== undefined) {
+      if (typeof obj.a === 'string' && CFG.ACCENT_MAP[obj.a]) {
+        accentId = obj.a;
+      } else {
+        throw new Error('Unknown accent style');
+      }
+    }
+
+    var musicUrl = '';
+    if (trackId === 'custom') {
+      if (isValidExternalAudioUrl(obj.mu)) {
+        musicUrl = obj.mu.trim();
+      } else if (allowEmptyFlowers) {
+        trackId = 'none';
+      } else {
+        throw new Error('Invalid custom audio URL');
+      }
+    }
+
+    var question = '';
+    if (obj.qq !== undefined) {
+      if (typeof obj.qq !== 'string' || obj.qq.length > LIMITS.MAX_QUESTION_LEN * 4) {
+        throw new Error('Invalid question field');
+      }
+      question = trimGraphemes(obj.qq.trim(), LIMITS.MAX_QUESTION_LEN);
+    }
+
+    var passHash = '';
+    if (obj.qh !== undefined && obj.qh !== '') {
+      if (typeof obj.qh !== 'string' || !/^[a-fA-F0-9]{8,64}$/.test(obj.qh)) {
+        throw new Error('Invalid passphrase hash');
+      }
+      passHash = obj.qh.toLowerCase();
     }
 
     if (!Array.isArray(obj.f)) {
@@ -125,20 +226,44 @@
       flowers.push([type, ci, x, y, sh, sz, rot, bend]);
     }
 
-    return {
+    var out = {
       v: obj.v,
       to: trimGraphemes(obj.to.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.to,
       from: trimGraphemes(obj.from.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.from,
       msg: trimGraphemes(obj.msg.trim(), LIMITS.MAX_MSG_LEN) || CFG.DEFAULT_LETTER.msg,
       m: trackId,
+      w: wrapId,
+      r: ribbonId,
+      a: accentId,
       f: flowers
     };
+    if (musicUrl) out.mu = musicUrl;
+    if (passHash) {
+      out.qh = passHash;
+      if (question) out.qq = question;
+    }
+    return out;
   }
 
   async function encode(payload) {
     var clean = validatePayload(payload, false);
-    clean.v = 2;
-    var json = JSON.stringify(clean);
+    var compact = {
+      v: 2,
+      to: clean.to,
+      from: clean.from,
+      msg: clean.msg,
+      m: clean.m,
+      f: clean.f
+    };
+    if (clean.w !== 'kraft') compact.w = clean.w;
+    if (clean.r !== 'rose') compact.r = clean.r;
+    if (clean.a !== 'none') compact.a = clean.a;
+    if (clean.mu) compact.mu = clean.mu;
+    if (clean.qh) {
+      compact.qh = clean.qh;
+      if (clean.qq) compact.qq = clean.qq;
+    }
+    var json = JSON.stringify(compact);
     var utf8 = new TextEncoder().encode(json);
 
     if (typeof global.CompressionStream === 'function') {
@@ -209,6 +334,8 @@
     decode: decode,
     validatePayload: validatePayload,
     parseHash: parseHash,
-    buildShareUrl: buildShareUrl
+    buildShareUrl: buildShareUrl,
+    hashPassphrase: hashPassphrase,
+    isValidExternalAudioUrl: isValidExternalAudioUrl
   };
 })(window);

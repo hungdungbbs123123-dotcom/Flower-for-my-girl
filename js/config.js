@@ -24,17 +24,46 @@
 
   /* Stable flower type registry; emoji: null means a mini canvas icon is rendered. */
   var TYPES = [
-    { id: 'rose', name: 'Hồng', emoji: '🌹', defaultColor: 0 },
-    { id: 'tulip', name: 'Tulip', emoji: '🌷', defaultColor: 2 },
-    { id: 'daisy', name: 'Cúc', emoji: '🌼', defaultColor: 4 },
-    { id: 'lily', name: 'Lily', emoji: '🪷', defaultColor: 3 },
-    { id: 'sunflower', name: 'Hướng dương', emoji: '🌻', defaultColor: 5 },
-    { id: 'peony', name: 'Mẫu đơn', emoji: null, defaultColor: 0 },
-    { id: 'cherry_blossom', name: 'Anh đào', emoji: '🌸', defaultColor: 0 },
-    { id: 'carnation', name: 'Cẩm chướng', emoji: null, defaultColor: 1 },
-    { id: 'hydrangea', name: 'Cẩm tú cầu', emoji: null, defaultColor: 6 },
-    { id: 'lavender', name: 'Oải hương', emoji: null, defaultColor: 3 },
-    { id: 'babys_breath', name: 'Hoa bi', emoji: null, defaultColor: 4 }
+    { id: 'rose', name: 'Hồng', emoji: '🌹', defaultColor: 0, meaning: 'Tình yêu nồng nàn, dịu dàng và sự trân trọng.' },
+    { id: 'tulip', name: 'Tulip', emoji: '🌷', defaultColor: 2, meaning: 'Lời tỏ bày chân thành và niềm vui ấm áp.' },
+    { id: 'daisy', name: 'Cúc', emoji: '🌼', defaultColor: 4, meaning: 'Sự ngây thơ, bình yên và lòng tin yêu.' },
+    { id: 'lily', name: 'Lily', emoji: '🪷', defaultColor: 3, meaning: 'Vẻ đẹp thanh khiết và lời chúc hạnh phúc vẹn tròn.' },
+    { id: 'sunflower', name: 'Hướng dương', emoji: '🌻', defaultColor: 5, meaning: 'Luôn hướng về phía ánh sáng và nụ cười của bạn.' },
+    { id: 'peony', name: 'Mẫu đơn', emoji: null, defaultColor: 0, meaning: 'Sự dịu dàng, may mắn và tình cảm sâu sắc.' },
+    { id: 'cherry_blossom', name: 'Anh đào', emoji: '🌸', defaultColor: 0, meaning: 'Khoảnh khắc thanh xuân tươi đẹp và rung động đầu mùa.' },
+    { id: 'carnation', name: 'Cẩm chướng', emoji: null, defaultColor: 1, meaning: 'Sự biết ơn, ngưỡng mộ và tình cảm bền lâu.' },
+    { id: 'hydrangea', name: 'Cẩm tú cầu', emoji: null, defaultColor: 6, meaning: 'Lời cảm ơn chân thành và sự thấu hiểu.' },
+    { id: 'lavender', name: 'Oải hương', emoji: null, defaultColor: 3, meaning: 'Sự bình an, thủy chung và dịu êm trong tâm hồn.' },
+    { id: 'babys_breath', name: 'Hoa bi', emoji: null, defaultColor: 4, meaning: 'Những điều nhỏ bé thuần khiết nhưng mãi ở bên bạn.' }
+  ];
+
+  /* Wrapping paper palettes. */
+  var WRAPS = [
+    { id: 'kraft', name: 'Kraft ấm', c1: '#f1d4ae', c2: '#d3a674', line: 'rgba(120,70,30,.25)', hi: 'rgba(255,255,255,.22)' },
+    { id: 'blush', name: 'Hồng phấn', c1: '#ffe0eb', c2: '#f2adc6', line: 'rgba(180,65,105,.22)', hi: 'rgba(255,255,255,.32)' },
+    { id: 'cream', name: 'Trắng kem', c1: '#fffdf8', c2: '#e9dcc9', line: 'rgba(145,115,85,.22)', hi: 'rgba(255,255,255,.4)' },
+    { id: 'noir', name: 'Đen sang trọng', c1: '#42394a', c2: '#1f1a24', line: 'rgba(255,255,255,.16)', hi: 'rgba(255,255,255,.09)' },
+    { id: 'sage', name: 'Xanh lá dịu', c1: '#deeedc', c2: '#a6cca2', line: 'rgba(55,105,65,.22)', hi: 'rgba(255,255,255,.26)' },
+    { id: 'lilac', name: 'Tím mộng', c1: '#efe0ff', c2: '#c5a2ef', line: 'rgba(105,60,165,.22)', hi: 'rgba(255,255,255,.28)' }
+  ];
+
+  /* Ribbon palettes. */
+  var RIBBONS = [
+    { id: 'rose', name: 'Hồng đào', band: '#e0577d', bow: '#d6386d', knot: '#b01f3f' },
+    { id: 'gold', name: 'Vàng đồng', band: '#f0c050', bow: '#d69b24', knot: '#a67010' },
+    { id: 'wine', name: 'Đỏ rượu', band: '#c8374b', bow: '#9b1c2e', knot: '#6e0f1d' },
+    { id: 'cream', name: 'Kem ngà', band: '#fff4df', bow: '#e4cfb0', knot: '#c2a782' },
+    { id: 'lavender', name: 'Tím oải hương', band: '#a87ee6', bow: '#8450d0', knot: '#5e2fa8' },
+    { id: 'sky', name: 'Xanh trời', band: '#6ca8f0', bow: '#427cd0', knot: '#2b589e' }
+  ];
+
+  /* Decorative foliage & ambient particle accents. */
+  var ACCENTS = [
+    { id: 'none', name: 'Tối giản', icon: '✨' },
+    { id: 'eucalyptus', name: 'Lá bạc', icon: '🌿' },
+    { id: 'ferns', name: 'Lá điểm', icon: '🍃' },
+    { id: 'glow', name: 'Đom đóm & Tim', icon: '💫' },
+    { id: 'full', name: 'Đầy đủ', icon: '💐' }
   ];
 
   /* Music tracks: Web Audio API procedural synthesis by default; optional src for MP3 in assets/music/. */
@@ -43,13 +72,17 @@
     { id: 'piano', name: 'Piano dịu êm', icon: '🎹', src: null },
     { id: 'musicbox', name: 'Hộp nhạc', icon: '🎶', src: null },
     { id: 'acoustic', name: 'Guitar mộc', icon: '🎸', src: null },
-    { id: 'night', name: 'Đêm tĩnh lặng', icon: '🌙', src: null }
+    { id: 'night', name: 'Đêm tĩnh lặng', icon: '🌙', src: null },
+    { id: 'custom', name: 'Nhạc ngoài (URL)', icon: '🔗', src: null }
   ];
 
   var LIMITS = {
     MAX_FLOWERS: 40,
     MAX_NAME_LEN: 60,
     MAX_MSG_LEN: 1000,
+    MAX_QUESTION_LEN: 120,
+    MAX_PASS_LEN: 60,
+    MAX_AUDIO_URL_LEN: 500,
     DRAG_FX_MIN: -0.44,
     DRAG_FX_MAX: 0.44,
     DRAG_FY_MIN: -0.36,
@@ -87,6 +120,21 @@
     TYPE_MAP[t.id] = t;
   });
 
+  var WRAP_MAP = Object.create(null);
+  WRAPS.forEach(function (w) {
+    WRAP_MAP[w.id] = w;
+  });
+
+  var RIBBON_MAP = Object.create(null);
+  RIBBONS.forEach(function (r) {
+    RIBBON_MAP[r.id] = r;
+  });
+
+  var ACCENT_MAP = Object.create(null);
+  ACCENTS.forEach(function (a) {
+    ACCENT_MAP[a.id] = a;
+  });
+
   var TRACK_MAP = Object.create(null);
   TRACKS.forEach(function (tr) {
     TRACK_MAP[tr.id] = tr;
@@ -97,6 +145,12 @@
     PAL_NAMES: PAL_NAMES,
     TYPES: TYPES,
     TYPE_MAP: TYPE_MAP,
+    WRAPS: WRAPS,
+    WRAP_MAP: WRAP_MAP,
+    RIBBONS: RIBBONS,
+    RIBBON_MAP: RIBBON_MAP,
+    ACCENTS: ACCENTS,
+    ACCENT_MAP: ACCENT_MAP,
     TRACKS: TRACKS,
     TRACK_MAP: TRACK_MAP,
     LIMITS: LIMITS,

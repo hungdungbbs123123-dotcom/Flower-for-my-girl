@@ -51,6 +51,9 @@
     var VIEW = false;
     var suppressed = false;
     var selectedFlower = null;
+    var wrapId = 'kraft';
+    var ribbonId = 'rose';
+    var accentId = 'eucalyptus';
 
     var last = performance.now();
     var T0 = last;
@@ -557,15 +560,19 @@
           ORD = FL.slice().sort(function (a, b) {
             return a.hy - b.hy;
           });
-          ORD.forEach(function (f) {
-            FLW.drawStem(ctx, f, S);
-          });
-
           var wa = reducedMotion ? 1 : ease(cl((t - 6.4) / 1.2));
           sAvg = FL.reduce(function (acc, f) {
             return acc + f.s;
           }, 0) / FL.length;
-          FLW.drawWrap(ctx, wa * (1 - cl(sAvg * 2.2)), cx, B, S);
+          var wrapAlpha = wa * (1 - cl(sAvg * 2.2));
+          var greeneryAccent = accentId === 'full' ? 'eucalyptus' : accentId;
+          FLW.drawGreenery(ctx, greeneryAccent, wrapAlpha, cx, cy, B, S, t);
+
+          ORD.forEach(function (f) {
+            FLW.drawStem(ctx, f, S);
+          });
+
+          FLW.drawWrap(ctx, wrapAlpha, cx, B, S, wrapId, ribbonId);
 
           if (wa >= 1 && !wrapDone) {
             wrapDone = 1;
@@ -605,7 +612,7 @@
             wrapDone = 1;
             if (cb.onIntroDone) cb.onIntroDone();
           }
-          FLW.drawWrap(ctx, 1, cx, B, S);
+          FLW.drawWrap(ctx, 1, cx, B, S, wrapId, ribbonId);
         }
 
         if (!reducedMotion && t > 0.5 && Math.random() < dt * 2.2) {
@@ -625,6 +632,24 @@
             a: 0.75
           });
         }
+
+        if (!reducedMotion && (accentId === 'glow' || accentId === 'full') && t > 0.4 && Math.random() < dt * 2.8) {
+          var isHeart = Math.random() < 0.35;
+          P.push({
+            t: isHeart ? 'h' : 'f',
+            x: cx + (Math.random() - 0.5) * Math.min(W * 0.78, S * 1.4),
+            y: B.y - Math.random() * S * 0.75,
+            vx: (Math.random() - 0.5) * 20,
+            vy: -(16 + Math.random() * 28),
+            r: Math.random() * TAU,
+            vr: (Math.random() - 0.5) * 1.5,
+            s: isHeart ? 5 + Math.random() * 4 : 3 + Math.random() * 3.5,
+            life: 3.4 + Math.random() * 2.4,
+            g: -3,
+            col: isHeart ? '#ff7ea5' : '#ffe896',
+            a: 0.85
+          });
+        }
       }
 
       for (var i = P.length - 1; i >= 0; i--) {
@@ -632,10 +657,10 @@
         p.life -= dt;
         p.vy += p.g * dt;
         p.vx *= 0.995;
-        p.x += p.vx * dt + (p.t === 'p' ? Math.sin(t * 2 + p.r) * 0.4 : 0);
+        p.x += p.vx * dt + (p.t === 'p' ? Math.sin(t * 2 + p.r) * 0.4 : p.t === 'f' || p.t === 'h' ? Math.sin(t * 2.4 + p.r) * 0.5 : 0);
         p.y += p.vy * dt;
         p.r += p.vr * dt;
-        if (p.life <= 0 || p.y > H + 30) {
+        if (p.life <= 0 || p.y > H + 30 || p.y < -40) {
           P.splice(i, 1);
           continue;
         }
@@ -646,6 +671,26 @@
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, p.s, p.s * 0.55, p.r, 0, TAU);
           ctx.fill();
+        } else if (p.t === 'f') {
+          var fg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.s * 2.6);
+          fg.addColorStop(0, '#fff7c2');
+          fg.addColorStop(0.45, 'rgba(255,232,150,0.55)');
+          fg.addColorStop(1, 'rgba(255,232,150,0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.s * 2.6, 0, TAU);
+          ctx.fill();
+        } else if (p.t === 'h') {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          var hs = p.s;
+          ctx.fillStyle = p.col;
+          ctx.beginPath();
+          ctx.moveTo(0, hs * 0.35);
+          ctx.bezierCurveTo(-hs * 0.9, -hs * 0.35, -hs * 0.5, -hs * 1.05, 0, -hs * 0.4);
+          ctx.bezierCurveTo(hs * 0.5, -hs * 1.05, hs * 0.9, -hs * 0.35, 0, hs * 0.35);
+          ctx.fill();
+          ctx.restore();
         } else {
           ctx.strokeStyle = '#fff2b8';
           ctx.lineWidth = 1.5;
@@ -730,6 +775,9 @@
             drag.bump = 0.35;
             drag.kick = 1;
           }
+          if (cb.onFlowerTap) {
+            cb.onFlowerTap(drag);
+          }
         } else if (!VIEW) {
           notifyChange(true);
         }
@@ -792,6 +840,15 @@
       sparkleRandom: sparkleRandom,
       setView: setView,
       setSuppressed: setSuppressed,
+      setStyle: function (style) {
+        if (!style) return;
+        if (style.wrap && CFG.WRAP_MAP && CFG.WRAP_MAP[style.wrap]) wrapId = style.wrap;
+        if (style.ribbon && CFG.RIBBON_MAP && CFG.RIBBON_MAP[style.ribbon]) ribbonId = style.ribbon;
+        if (style.accent && CFG.ACCENT_MAP && CFG.ACCENT_MAP[style.accent]) accentId = style.accent;
+      },
+      getStyle: function () {
+        return { wrap: wrapId, ribbon: ribbonId, accent: accentId };
+      },
       relayout: function () {
         layout(true);
       },

@@ -14,6 +14,11 @@
     var curType = 'rose';
     var curColor = 0;
     var curTrack = 'none';
+    var curWrap = 'kraft';
+    var curRibbon = 'rose';
+    var curAccent = 'eucalyptus';
+    var curMusicUrl = '';
+    var localAudioBlobUrl = null;
     var activeTab = 'flowers';
     var mode = 'creator'; /* 'creator' | 'preview' | 'viewer' | 'error' */
     var routeSeq = 0;
@@ -25,6 +30,7 @@
     var lbtn = $('lbtn');
     var exv = $('exv');
     var dock = $('dock');
+    var sbtn = $('sbtn');
     var mbtn = $('mbtn');
     var tbtn = $('tbtn');
     var emptyHint = $('empty-hint');
@@ -33,7 +39,14 @@
     var typeListEl = $('types');
     var colorListEl = $('sw');
     var colorNameEl = $('color-name');
+    var wrapListEl = $('wraps');
+    var ribbonListEl = $('ribbons');
+    var accentListEl = $('accents');
     var musicListEl = $('tracks');
+    var customMusicBox = $('custom-music-box');
+    var musicUrlInput = $('music-url');
+    var musicApplyBtn = $('music-apply');
+    var musicFileInput = $('music-file');
     var countBadgeEl = $('flower-count');
 
     var addBtns = [document.getElementById('add-flw'), document.getElementById('add-clr'), document.getElementById('add-act')];
@@ -50,6 +63,10 @@
     var shUrl = $('sh-url');
     var shWarn = $('sh-warn');
     var shHint = $('sh-hint');
+    var shQrWrap = $('sh-qr-wrap');
+    var shQrCanvas = $('sh-qr');
+    var shQrDlBtn = $('sh-qr-dl');
+    var shQrErr = $('sh-qr-err');
     var cpBtn = $('cp');
     var shNativeBtn = $('sh-native');
     var shCloseBtn = $('shc');
@@ -61,13 +78,13 @@
     var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
     var tabPanels = Array.prototype.slice.call(document.querySelectorAll('.tab-panel'));
 
-    function showToast(msg) {
+    function showToast(msg, durationMs) {
       toastEl.textContent = msg;
       toastEl.hidden = false;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(function () {
         toastEl.hidden = true;
-      }, 2400);
+      }, durationMs || 2400);
     }
 
     function updateThemeButton() {
@@ -113,6 +130,14 @@
           lbtn.classList.add('show');
         }
       },
+      onFlowerTap: function (fl) {
+        if (mode !== 'viewer' && mode !== 'preview') return;
+        var info = CFG.TYPE_MAP[fl.type];
+        if (info && info.meaning) {
+          var prefix = info.emoji ? info.emoji + ' ' : '🌸 ';
+          showToast(prefix + info.name + ': ' + info.meaning, 3600);
+        }
+      },
       onChange: function (info) {
         updateSceneControls(info.count, info.hasSelection);
         if (info.persist && mode === 'creator') {
@@ -141,11 +166,14 @@
     var music = global.BQ_MUSIC.create({
       onStateChange: function (st) {
         updateMuteButton(st);
+      },
+      onError: function (msg) {
+        showToast(msg, 3800);
       }
     });
 
     function updateMuteButton(st) {
-      var hasTrack = st.trackId !== 'none';
+      var hasTrack = st.trackId !== 'none' && (st.trackId !== 'custom' || !!music.getCustomUrl());
       if (!hasTrack) {
         mbtn.textContent = '🔇 Không nhạc';
         mbtn.setAttribute('aria-label', 'Bó hoa chưa chọn nhạc');
@@ -162,10 +190,10 @@
     }
 
     mbtn.onclick = function () {
-      if (music.getTrackId() === 'none') {
+      if (!music.hasPlayableTrack()) {
         if (mode === 'creator') {
           setActiveTab('music');
-          showToast('Hãy chọn một bản nhạc bên dưới nhé 🎵');
+          showToast('Hãy chọn bản nhạc hoặc dán link nhạc bên dưới nhé 🎵');
         } else {
           showToast('Bó hoa này không kèm nhạc nền');
         }
@@ -173,6 +201,45 @@
       }
       music.toggleMute();
     };
+
+    if (sbtn) {
+      sbtn.onclick = function () {
+        var srcCanvas = $('c');
+        var outCanvas = document.createElement('canvas');
+        outCanvas.width = srcCanvas.width;
+        outCanvas.height = srcCanvas.height;
+        var octx = outCanvas.getContext('2d');
+        var cs = getComputedStyle(document.documentElement);
+        var bg1 = cs.getPropertyValue('--bg1').trim() || '#fff5f7';
+        var bg2 = cs.getPropertyValue('--bg2').trim() || '#ffdbe6';
+        var bg3 = cs.getPropertyValue('--bg3').trim() || '#f5b9cf';
+        var ink = cs.getPropertyValue('--ink').trim() || '#6a2a42';
+
+        var g = octx.createLinearGradient(0, 0, outCanvas.width * 0.2, outCanvas.height);
+        g.addColorStop(0, bg1);
+        g.addColorStop(0.55, bg2);
+        g.addColorStop(1, bg3);
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+        octx.drawImage(srcCanvas, 0, 0);
+
+        var dpr = Math.min(global.devicePixelRatio || 1, 2);
+        var d = letter.getData();
+        var fontSize = Math.round(Math.max(22, Math.min(38, srcCanvas.width / dpr * 0.06)) * dpr);
+        octx.save();
+        octx.fillStyle = ink;
+        octx.textAlign = 'center';
+        octx.font = '600 ' + fontSize + 'px "Dancing Script", Georgia, serif';
+        octx.fillText('Một bó hoa nhỏ, gửi riêng ' + d.to, outCanvas.width / 2, fontSize * 1.45);
+        octx.restore();
+
+        var link = document.createElement('a');
+        link.download = 'bo-hoa-gui-' + (d.to || 'ban').toLowerCase().replace(/[^a-z0-9]+/gi, '-') + '.png';
+        link.href = outCanvas.toDataURL('image/png');
+        link.click();
+        showToast('Đã lưu ảnh bó hoa 📸');
+      };
+    }
 
     function updateTitle() {
       var d = letter.getData();
@@ -268,6 +335,72 @@
       });
     }
 
+    function renderDecorPickers() {
+      if (wrapListEl) {
+        wrapListEl.textContent = '';
+        CFG.WRAPS.forEach(function (w) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sw';
+          b.title = w.name;
+          b.setAttribute('aria-label', 'Giấy gói ' + w.name);
+          b.dataset.w = w.id;
+          b.style.background = 'linear-gradient(135deg,' + w.c1 + ',' + w.c2 + ')';
+          b.onclick = function () {
+            curWrap = w.id;
+            scene.setStyle({ wrap: curWrap });
+            markPickers();
+            saveDraft();
+          };
+          wrapListEl.appendChild(b);
+        });
+      }
+
+      if (ribbonListEl) {
+        ribbonListEl.textContent = '';
+        CFG.RIBBONS.forEach(function (r) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sw';
+          b.title = r.name;
+          b.setAttribute('aria-label', 'Nơ ' + r.name);
+          b.dataset.r = r.id;
+          b.style.background = 'linear-gradient(135deg,' + r.band + ',' + r.knot + ')';
+          b.onclick = function () {
+            curRibbon = r.id;
+            scene.setStyle({ ribbon: curRibbon });
+            markPickers();
+            saveDraft();
+          };
+          ribbonListEl.appendChild(b);
+        });
+      }
+
+      if (accentListEl) {
+        accentListEl.textContent = '';
+        CFG.ACCENTS.forEach(function (a) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mchip';
+          btn.dataset.a = a.id;
+          btn.setAttribute('aria-label', a.name);
+          var ico = document.createElement('span');
+          ico.textContent = a.icon;
+          var lbl = document.createElement('span');
+          lbl.textContent = a.name;
+          btn.appendChild(ico);
+          btn.appendChild(lbl);
+          btn.onclick = function () {
+            curAccent = a.id;
+            scene.setStyle({ accent: curAccent });
+            markPickers();
+            saveDraft();
+          };
+          accentListEl.appendChild(btn);
+        });
+      }
+    }
+
     function renderMusicPicker() {
       musicListEl.textContent = '';
       CFG.TRACKS.forEach(function (tr) {
@@ -286,13 +419,69 @@
         btn.appendChild(lbl);
         btn.onclick = function () {
           curTrack = tr.id;
-          music.setTrack(curTrack, true);
+          if (curTrack === 'custom' && curMusicUrl) {
+            music.setCustomUrl(curMusicUrl, false);
+          }
+          music.setTrack(curTrack, curTrack !== 'custom' || !!music.getCustomUrl());
           markPickers();
           if (mode === 'creator') {
             saveDraft();
           }
         };
         musicListEl.appendChild(btn);
+      });
+    }
+
+    function applyCustomMusicUrl() {
+      if (!musicUrlInput) return;
+      var val = musicUrlInput.value.trim();
+      if (!val) {
+        curMusicUrl = '';
+        music.setCustomUrl('', false);
+        showToast('Hãy dán link nhạc trực tiếp (https://...) nhé 🎵');
+        return;
+      }
+      if (!SHARE.isValidExternalAudioUrl(val)) {
+        showToast('Link cần bắt đầu bằng https:// hoặc http:// và tối đa 500 ký tự.');
+        return;
+      }
+      if (localAudioBlobUrl) {
+        URL.revokeObjectURL(localAudioBlobUrl);
+        localAudioBlobUrl = null;
+      }
+      curTrack = 'custom';
+      curMusicUrl = val;
+      music.setTrack('custom', false);
+      music.setCustomUrl(curMusicUrl, true);
+      markPickers();
+      saveDraft();
+      showToast('Đang thử phát nhạc từ link của bạn 🎵');
+    }
+
+    if (musicApplyBtn) {
+      musicApplyBtn.onclick = applyCustomMusicUrl;
+    }
+    if (musicUrlInput) {
+      musicUrlInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyCustomMusicUrl();
+        }
+      });
+    }
+    if (musicFileInput) {
+      musicFileInput.addEventListener('change', function () {
+        var file = musicFileInput.files && musicFileInput.files[0];
+        if (!file) return;
+        if (localAudioBlobUrl) URL.revokeObjectURL(localAudioBlobUrl);
+        localAudioBlobUrl = URL.createObjectURL(file);
+        curTrack = 'custom';
+        curMusicUrl = '';
+        if (musicUrlInput) musicUrlInput.value = '';
+        music.setTrack('custom', false);
+        music.setCustomUrl(localAudioBlobUrl, true);
+        markPickers();
+        showToast('Đang nghe thử file từ máy (lưu ý: cần link online để chia sẻ) 🎧', 3400);
       });
     }
 
@@ -304,21 +493,56 @@
         b.classList.toggle('on', i === curColor);
       });
       colorNameEl.textContent = CFG.PAL_NAMES[curColor] || '';
+      if (wrapListEl) {
+        Array.prototype.forEach.call(wrapListEl.children, function (b) {
+          b.classList.toggle('on', b.dataset.w === curWrap);
+        });
+      }
+      if (ribbonListEl) {
+        Array.prototype.forEach.call(ribbonListEl.children, function (b) {
+          b.classList.toggle('on', b.dataset.r === curRibbon);
+        });
+      }
+      if (accentListEl) {
+        Array.prototype.forEach.call(accentListEl.children, function (b) {
+          b.classList.toggle('on', b.dataset.a === curAccent);
+        });
+      }
       Array.prototype.forEach.call(musicListEl.children, function (b) {
         b.classList.toggle('on', b.dataset.m === curTrack);
       });
+      if (customMusicBox) {
+        customMusicBox.hidden = curTrack !== 'custom';
+      }
     }
 
-    function buildPayload() {
+    function buildPayload(forShare) {
       var l = letter.getData();
-      return {
+      var trackToSave = curTrack;
+      var urlToSave = curMusicUrl;
+      if (forShare && trackToSave === 'custom' && !SHARE.isValidExternalAudioUrl(urlToSave)) {
+        trackToSave = 'none';
+        urlToSave = '';
+      }
+      var p = {
         v: 2,
         to: l.to,
         from: l.from,
         msg: l.msg,
-        m: curTrack,
+        m: trackToSave,
+        w: curWrap,
+        r: curRibbon,
+        a: curAccent,
         f: scene.exportFlowers()
       };
+      if (trackToSave === 'custom' && urlToSave) {
+        p.mu = urlToSave;
+      }
+      if (l.qh) {
+        p.qh = l.qh;
+        if (l.qq) p.qq = l.qq;
+      }
+      return p;
     }
 
     function saveDraft() {
@@ -442,18 +666,35 @@
         showToast('Hãy thêm ít nhất 1 bông hoa trước khi chia sẻ nhé 🌸');
         return;
       }
+      if (curTrack === 'custom' && !SHARE.isValidExternalAudioUrl(curMusicUrl)) {
+        showToast('Nhạc từ file máy không gửi kèm link được — link sẽ bỏ qua nhạc hoặc hãy dán URL trực tiếp.', 3600);
+      }
       shHint.textContent = '';
       cpBtn.textContent = 'Sao chép liên kết';
       try {
-        var url = await SHARE.buildShareUrl(buildPayload());
+        var url = await SHARE.buildShareUrl(buildPayload(true));
         shUrl.value = url;
         shWarn.hidden = url.length <= 2000;
         shNativeBtn.hidden = typeof navigator.share !== 'function';
+        if (global.BQ_QR && shQrCanvas && shQrWrap && shQrErr) {
+          var qrOk = global.BQ_QR.renderToCanvas(shQrCanvas, url, { size: 220 });
+          shQrWrap.hidden = !qrOk;
+          shQrErr.hidden = qrOk;
+        }
         shModal.hidden = false;
       } catch (_) {
         showToast('Không thể tạo liên kết chia sẻ. Vui lòng thử lại.');
       }
     };
+
+    if (shQrDlBtn && shQrCanvas) {
+      shQrDlBtn.onclick = function () {
+        var link = document.createElement('a');
+        link.download = 'ma-qr-bo-hoa.png';
+        link.href = shQrCanvas.toDataURL('image/png');
+        link.click();
+      };
+    }
 
     cpBtn.onclick = async function () {
       var val = shUrl.value;
@@ -524,13 +765,20 @@
           if (seq !== routeSeq) return;
 
           letter.setData(payload);
+          curWrap = payload.w || 'kraft';
+          curRibbon = payload.r || 'rose';
+          curAccent = payload.a || 'none';
+          scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
+
           curTrack = payload.m;
+          curMusicUrl = payload.mu || '';
           music.stop();
           music.setMuted(false);
+          music.setCustomUrl(curMusicUrl, false);
           music.setTrack(curTrack, false);
           scene.loadFlowers(payload.f, false);
           setMode('viewer');
-          if (curTrack !== 'none') {
+          if (music.hasPlayableTrack()) {
             music.armFirstTapAutoplay();
           }
         } catch (_) {
@@ -546,7 +794,15 @@
       var draft = loadDraftFromStorage();
       if (draft) {
         letter.setData(draft);
+        curWrap = draft.w || 'kraft';
+        curRibbon = draft.r || 'rose';
+        curAccent = draft.a || 'eucalyptus';
+        scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
+
         curTrack = draft.m || 'none';
+        curMusicUrl = draft.mu || '';
+        if (musicUrlInput) musicUrlInput.value = curMusicUrl;
+        music.setCustomUrl(curMusicUrl, false);
         music.setTrack(curTrack, false);
         if (Array.isArray(draft.f)) {
           scene.loadFlowers(draft.f, false);
@@ -555,7 +811,14 @@
         }
       } else {
         letter.setData(CFG.DEFAULT_LETTER);
+        curWrap = 'kraft';
+        curRibbon = 'rose';
+        curAccent = 'eucalyptus';
+        scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
         curTrack = 'none';
+        curMusicUrl = '';
+        if (musicUrlInput) musicUrlInput.value = '';
+        music.setCustomUrl('', false);
         music.setTrack('none', false);
         scene.loadDefaults();
       }
@@ -566,6 +829,7 @@
     initTheme();
     renderColorPicker();
     renderFlowerPicker();
+    renderDecorPickers();
     renderMusicPicker();
     markPickers();
     setActiveTab('flowers');
