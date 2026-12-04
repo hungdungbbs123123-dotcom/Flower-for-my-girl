@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Một bó hoa nhỏ, gửi riêng bạn</title>
+  <meta name="description" content="Tự tay kết một bó hoa số, viết thư tay và chọn nhạc nền để gửi tặng người thương qua một đường link duy nhất.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:title" content="Một bó hoa nhỏ, gửi riêng bạn">
+  <meta property="og:description" content="Mở bó hoa nhỏ kèm lời chúc và giai điệu dịu êm được gửi riêng cho bạn.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Một bó hoa nhỏ, gửi riêng bạn">
+  <meta name="twitter:description" content="Mở bó hoa nhỏ kèm lời chúc và giai điệu dịu êm được gửi riêng cho bạn.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Playfair+Display:ital,wght@0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/config.js"></script>
+  <script defer src="js/flowers.js"></script>
+  <script defer src="js/scene.js"></script>
+  <script defer src="js/letter.js"></script>
+  <script defer src="js/music.js"></script>
+  <script defer src="js/share.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <canvas id="c" aria-label="Bó hoa tương tác"></canvas>
+
+  <div class="top-utils">
+    <button type="button" class="pill-btn" id="mbtn" aria-label="Bật hoặc tắt nhạc">🔇 Không nhạc</button>
+    <button type="button" class="pill-btn icon-only" id="tbtn" aria-label="Đổi giao diện sáng tối">🌙</button>
+  </div>
+
+  <header class="title" id="title-box">
+    <h1 id="title-h1">Một bó hoa nhỏ, gửi riêng bạn</h1>
+    <p id="title-sub">chạm để chọn hoa · kéo để sắp xếp · tùy chỉnh bên dưới</p>
+  </header>
+
+  <div class="empty-hint" id="empty-hint" hidden>Chưa có bông hoa nào — hãy chọn loại hoa và bấm Thêm hoa bên dưới 🌸</div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="bar">
+    <button type="button" id="lbtn">💌 Mở thư</button>
+    <button type="button" class="act main" id="exv" hidden>← Thoát xem thử</button>
+
+    <section class="dock" id="dock" aria-label="Bảng tùy chỉnh bó hoa">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn on" role="tab" aria-selected="true" data-tab="flowers">🌸 Hoa</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="colors">🎨 Màu</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="music">🎵 Nhạc</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="actions">✨ Thao tác</button>
+        <span class="badge" id="flower-count" title="Số lượng hoa trong bó">9/40</span>
+      </div>
+
+      <div class="tab-panel" data-panel="flowers">
+        <div class="row-flex">
+          <div class="chips-scroll" id="types"></div>
+          <button type="button" class="act main add-inline" id="add-flw">＋ Thêm hoa</button>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="colors" hidden>
+        <div class="row-flex">
+          <div class="sw-wrap">
+            <div class="sw-row" id="sw"></div>
+            <span class="color-name" id="color-name">Hồng phấn</span>
+          </div>
+          <button type="button" class="act main add-inline" id="add-clr">＋ Thêm hoa</button>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="music" hidden>
+        <div class="chips-scroll" id="tracks"></div>
+      </div>
+
+      <div class="tab-panel" data-panel="actions" hidden>
+        <div class="actions-grid">
+          <button type="button" class="act main" id="add-act">＋ Thêm hoa</button>
+          <button type="button" class="act" id="del-flw">🗑 Xóa bông</button>
+          <button type="button" class="act" id="clr-flw">🧹 Xóa hết</button>
+          <button type="button" class="act" id="rst">↺ Xếp lại</button>
+          <button type="button" class="act" id="scat">💥 Tung hoa</button>
+          <button type="button" class="act" id="shw">🌸 Tung cánh</button>
+          <button type="button" class="act" id="wrt">✉️ Viết thư</button>
+          <button type="button" class="act" id="prv">👁 Xem thử</button>
+          <button type="button" class="act main" id="shr">📤 Chia sẻ</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Share dialog -->
+  <div class="ov" id="sh" hidden>
+    <div class="shbox" role="dialog" aria-modal="true" aria-labelledby="sh-title">
+      <h3 id="sh-title">Liên kết bó hoa của bạn</h3>
+      <p>Gửi đường dẫn bên dưới cho người nhận: họ sẽ thấy đúng bó hoa, lời chúc và bản nhạc bạn đã chọn mà không thể chỉnh sửa.</p>
+      <textarea id="sh-url" readonly rows="3" aria-label="Liên kết chia sẻ"></textarea>
+      <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm tra lại sau khi gửi.</p>
+      <p class="sh-hint" id="sh-hint" role="status"></p>
+      <div class="lact">
+        <button type="button" class="p" id="cp">Sao chép liên kết</button>
+        <button type="button" id="sh-native" hidden>Chia sẻ...</button>
+        <button type="button" id="shc">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Broken link error dialog -->
+  <div class="ov" id="err" hidden>
+    <div class="shbox" role="alertdialog" aria-modal="true" aria-labelledby="err-title">
+      <h3 id="err-title">Không thể mở bó hoa này</h3>
+      <p id="err-msg">Liên kết bó hoa bị hỏng hoặc đã bị cắt bớt.</p>
+      <div class="lact">
+        <button type="button" class="p" id="err-new">Tạo bó hoa mới</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Envelope and letter overlay -->
+  <div class="ov" id="ov" hidden>
+    <div class="stage">
+      <div class="env" id="env">
+        <div class="back"></div>
+        <div class="flap"></div>
+        <div class="pocket"></div>
+        <div class="seal">♥</div>
+        <div class="hint">chạm vào phong bì để mở</div>
+      </div>
+      <div class="letter" id="letter">
+        <div class="to">Gửi <span id="to"></span>,</div>
+        <p id="msg"></p>
+        <div class="from" id="from"></div>
+        <div id="ed" hidden>
+          <input id="ito" placeholder="Tên người nhận (tối đa 60 ký tự)" maxlength="60">
+          <textarea id="imsg" placeholder="Lời chúc của bạn (tối đa 1000 ký tự)" maxlength="1000"></textarea>
+          <input id="ifrom" placeholder="Người gửi (tối đa 60 ký tự)" maxlength="60">
+          <div class="lact"><button type="button" class="p" id="sv">Lưu &amp; xem lại</button></div>
+        </div>
+        <div class="lact">
+          <button type="button" id="edit">✎ Sửa thư</button>
+          <button type="button" class="p" id="cls">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
