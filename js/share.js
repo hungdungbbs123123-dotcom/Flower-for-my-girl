@@ -41,7 +41,7 @@
       .then(function () {
         return writer.close();
       })
-      .catch(function () {});
+      .catch(function () { });
     var readPromise = new Response(stream.readable).arrayBuffer();
     return Promise.all([readPromise, writePromise]).then(function (res) {
       return new Uint8Array(res[0]);
@@ -54,6 +54,38 @@
       : Array.from(text);
     if (arr.length <= maxLen) return text;
     return arr.slice(0, maxLen).join('');
+  }
+
+
+  /* Per-flower note: optional text and optional image (http(s) URL or relative path such as assets/img/a.jpg). */
+  var MAX_NOTE_LEN = 300;
+  var MAX_NOTE_IMG_LEN = 500;
+
+  function isValidImageSrc(src) {
+    if (typeof src !== 'string') return false;
+    var v = src.trim();
+    if (!v || v.length > MAX_NOTE_IMG_LEN) return false;
+    if (/^https?:\/\//i.test(v)) {
+      try {
+        var u = new URL(v);
+        return u.protocol === 'http:' || u.protocol === 'https:';
+      } catch (_) {
+        return false;
+      }
+    }
+    if (v.indexOf('..') !== -1 || v.charAt(0) === '/' || /^[a-z][a-z0-9+.-]*:/i.test(v)) return false;
+    return /^[A-Za-z0-9_\-.\/ %]+\.(jpe?g|png|gif|webp|avif|svg)$/i.test(v);
+  }
+
+  function sanitizeNote(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var out = {};
+    if (typeof raw.t === 'string' && raw.t.length <= MAX_NOTE_LEN * 4) {
+      var t = trimGraphemes(raw.t.trim(), MAX_NOTE_LEN);
+      if (t) out.t = t;
+    }
+    if (isValidImageSrc(raw.i)) out.i = raw.i.trim();
+    return out.t || out.i ? out : null;
   }
 
   function inRange(n, min, max) {
@@ -90,7 +122,7 @@
           hex += bytes[i].toString(16).padStart(2, '0');
         }
         return hex;
-      } catch (_) {}
+      } catch (_) { }
     }
     return fallbackHash('bq_v1:' + norm);
   }
@@ -223,7 +255,10 @@
         throw new Error('Flower numeric field out of range');
       }
 
-      flowers.push([type, ci, x, y, sh, sz, rot, bend]);
+      var entry = [type, ci, x, y, sh, sz, rot, bend];
+      var note = sanitizeNote(row[8]);
+      if (note) entry.push(note);
+      flowers.push(entry);
     }
 
     var out = {
@@ -336,6 +371,9 @@
     parseHash: parseHash,
     buildShareUrl: buildShareUrl,
     hashPassphrase: hashPassphrase,
-    isValidExternalAudioUrl: isValidExternalAudioUrl
+    isValidExternalAudioUrl: isValidExternalAudioUrl,
+    isValidImageSrc: isValidImageSrc,
+    sanitizeNote: sanitizeNote,
+    MAX_NOTE_LEN: MAX_NOTE_LEN
   };
 })(window);

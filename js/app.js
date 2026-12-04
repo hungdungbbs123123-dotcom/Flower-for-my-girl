@@ -60,6 +60,14 @@
     var shrBtn = $('shr');
 
     var shModal = $('sh');
+    var noteBtn = $('note-flw');
+    var ntModal = $('nt');
+    var ntText = $('nt-text');
+    var ntImg = $('nt-img');
+    var ntErr = $('nt-err');
+    var nvModal = $('nv');
+    var nvImg = $('nv-img');
+    var nvText = $('nv-text');
     var shUrl = $('sh-url');
     var shWarn = $('sh-warn');
     var shHint = $('sh-hint');
@@ -103,7 +111,7 @@
         if (saved === 'light' || saved === 'dark') {
           document.documentElement.setAttribute('data-theme', saved);
         }
-      } catch (_) {}
+      } catch (_) { }
       updateThemeButton();
       if (global.matchMedia) {
         var mq = global.matchMedia('(prefers-color-scheme: dark)');
@@ -120,7 +128,7 @@
       document.documentElement.setAttribute('data-theme', next);
       try {
         localStorage.setItem('bq_theme', next);
-      } catch (_) {}
+      } catch (_) { }
       updateThemeButton();
     };
 
@@ -132,6 +140,10 @@
       },
       onFlowerTap: function (fl) {
         if (mode !== 'viewer' && mode !== 'preview') return;
+        if (fl.note) {
+          openNoteView(fl.note);
+          return;
+        }
         var info = CFG.TYPE_MAP[fl.type];
         if (info && info.meaning) {
           var prefix = info.emoji ? info.emoji + ' ' : '🌸 ';
@@ -233,12 +245,121 @@
         octx.fillText('Một bó hoa nhỏ, gửi riêng ' + d.to, outCanvas.width / 2, fontSize * 1.45);
         octx.restore();
 
-        var link = document.createElement('a');
-        link.download = 'bo-hoa-gui-' + (d.to || 'ban').toLowerCase().replace(/[^a-z0-9]+/gi, '-') + '.png';
-        link.href = outCanvas.toDataURL('image/png');
-        link.click();
-        showToast('Đã lưu ảnh bó hoa 📸');
+        var fname = 'bo-hoa-gui-' + (d.to || 'ban').toLowerCase().replace(/[^a-z0-9]+/gi, '-') + '.png';
+        savePng(outCanvas, fname).then(function (ok) {
+          showToast(ok ? 'Đã lưu ảnh bó hoa 📸' : 'Không lưu được ảnh, thử lại nhé.');
+        });
       };
+    }
+
+
+    /* Save a canvas as PNG: share sheet on phones (iOS blocks plain downloads), download elsewhere. */
+    function savePng(canvas, filename) {
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          if (!blob) { resolve(false); return; }
+          var done = function () { resolve(true); };
+          var fallback = function () {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIOS) { global.open(url, '_blank'); }
+            setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+            done();
+          };
+          try {
+            var file = new File([blob], filename, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] }) && global.matchMedia('(pointer: coarse)').matches) {
+              navigator.share({ files: [file] }).then(done).catch(function (e) {
+                if (e && e.name === 'AbortError') { done(); } else { fallback(); }
+              });
+              return;
+            }
+          } catch (_) { }
+          fallback();
+        }, 'image/png');
+      });
+    }
+
+
+    /* ---- Flower notes: popup for viewers, editor for the creator ---- */
+    function openNoteView(note) {
+      if (!nvModal) return;
+      nvText.textContent = note.t || '';
+      nvText.hidden = !note.t;
+      nvImg.hidden = true;
+      nvImg.onload = function () {
+        nvImg.hidden = false;
+      };
+      nvImg.onerror = function () {
+        nvImg.hidden = true;
+        if (!note.t) nvText.textContent = 'Không tải được ảnh 🌸';
+        nvText.hidden = false;
+      };
+      if (note.i && SHARE.isValidImageSrc(note.i)) {
+        nvImg.src = note.i;
+      } else {
+        nvImg.removeAttribute('src');
+      }
+      nvModal.hidden = false;
+    }
+
+    function closeNoteView() {
+      if (nvModal) nvModal.hidden = true;
+      if (nvImg) nvImg.removeAttribute('src');
+    }
+
+    function closeNoteEditor() {
+      if (ntModal) ntModal.hidden = true;
+    }
+
+    if (noteBtn && ntModal) {
+      noteBtn.onclick = function () {
+        if (!scene.hasSelection()) {
+          showToast('Hãy chạm vào một bông hoa để chọn trước nhé 🌸');
+          return;
+        }
+        var cur = scene.getSelectedNote() || {};
+        ntText.value = cur.t || '';
+        ntImg.value = cur.i || '';
+        ntErr.hidden = true;
+        ntModal.hidden = false;
+        ntText.focus();
+      };
+
+      $('nt-cls').onclick = closeNoteEditor;
+      $('nt-del').onclick = function () {
+        scene.setSelectedNote(null);
+        closeNoteEditor();
+        showToast('Đã gỡ ghi chú khỏi bông hoa');
+      };
+      $('nt-save').onclick = function () {
+        var imgVal = ntImg.value.trim();
+        if (imgVal && !SHARE.isValidImageSrc(imgVal)) {
+          ntErr.textContent = 'Link ảnh chưa hợp lệ. Dùng link https://... kết thúc bằng .jpg/.png/.webp hoặc đường dẫn như assets/img/anh1.jpg nhé.';
+          ntErr.hidden = false;
+          return;
+        }
+        var note = SHARE.sanitizeNote({ t: ntText.value, i: imgVal });
+        scene.setSelectedNote(note);
+        closeNoteEditor();
+        showToast(note ? 'Đã lưu ghi chú — bông hoa có chấm ♥ nhỏ 💗' : 'Đã gỡ ghi chú khỏi bông hoa');
+      };
+      ntModal.addEventListener('click', function (e) {
+        if (e.target === ntModal) closeNoteEditor();
+      });
+    }
+
+    if (nvModal) {
+      $('nv-cls').onclick = closeNoteView;
+      nvModal.addEventListener('click', function (e) {
+        if (e.target === nvModal) closeNoteView();
+      });
     }
 
     function updateTitle() {
@@ -261,6 +382,7 @@
         if (btn) btn.disabled = atMax;
       });
       delBtn.disabled = !hasSelection;
+      if (noteBtn) noteBtn.disabled = !hasSelection;
       clrBtn.disabled = isEmpty;
       rstBtn.disabled = isEmpty;
       scatBtn.disabled = isEmpty;
@@ -549,7 +671,7 @@
       if (mode !== 'creator') return;
       try {
         localStorage.setItem(CFG.STORAGE_KEY, JSON.stringify(buildPayload()));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     function loadDraftFromStorage() {
@@ -560,7 +682,7 @@
           var valid = SHARE.validatePayload(parsed, true);
           return valid;
         }
-      } catch (_) {}
+      } catch (_) { }
 
       /* Migrate legacy letter-only draft if present. */
       try {
@@ -578,7 +700,7 @@
             };
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       return null;
     }
@@ -689,10 +811,7 @@
 
     if (shQrDlBtn && shQrCanvas) {
       shQrDlBtn.onclick = function () {
-        var link = document.createElement('a');
-        link.download = 'ma-qr-bo-hoa.png';
-        link.href = shQrCanvas.toDataURL('image/png');
-        link.click();
+        savePng(shQrCanvas, 'ma-qr-bo-hoa.png');
       };
     }
 
@@ -705,12 +824,12 @@
         try {
           await navigator.clipboard.writeText(val);
           copied = true;
-        } catch (_) {}
+        } catch (_) { }
       }
       if (!copied && typeof document.execCommand === 'function') {
         try {
           copied = document.execCommand('copy');
-        } catch (_) {}
+        } catch (_) { }
       }
       if (copied) {
         cpBtn.textContent = 'Đã sao chép ✓';
@@ -756,6 +875,8 @@
     async function applyRoute() {
       var seq = ++routeSeq;
       shModal.hidden = true;
+      closeNoteView();
+      closeNoteEditor();
       letter.close();
 
       var parsedHash = SHARE.parseHash(global.location.hash);

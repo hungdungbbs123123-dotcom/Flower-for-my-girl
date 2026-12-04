@@ -177,7 +177,7 @@
         try {
           audioEl.pause();
           audioEl.currentTime = 0;
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -188,7 +188,7 @@
       var ac = ensureContext();
       if (!ac) return;
       if (ac.state === 'suspended') {
-        ac.resume().catch(function () {});
+        ac.resume().catch(function () { });
       }
       if (echoNode) {
         echoNode.frequency.setTargetAtTime(pat.cutoff, ac.currentTime, 0.03);
@@ -242,7 +242,7 @@
       }
       audioEl.muted = muted;
       if (!muted && !document.hidden) {
-        audioEl.play().catch(function () {});
+        audioEl.play().catch(function () { });
       }
     }
 
@@ -351,7 +351,7 @@
         } else {
           syncMuteGain();
           if (!muted && ctx && ctx.state === 'suspended') {
-            ctx.resume().catch(function () {});
+            ctx.resume().catch(function () { });
           }
         }
       }
@@ -379,13 +379,17 @@
         unlockAndStart();
         clearFirstTapArm();
       };
+      var EVENTS = ['pointerup', 'touchend', 'click', 'keydown'];
       var cleanup = function () {
-        document.removeEventListener('pointerdown', handler, true);
-        document.removeEventListener('keydown', handler, true);
+        EVENTS.forEach(function (ev) {
+          document.removeEventListener(ev, handler, true);
+        });
       };
       disarmFirstTap = cleanup;
-      document.addEventListener('pointerdown', handler, true);
-      document.addEventListener('keydown', handler, true);
+      /* iOS Safari only unlocks audio inside touchend/click, never pointerdown. */
+      EVENTS.forEach(function (ev) {
+        document.addEventListener(ev, handler, true);
+      });
     }
 
     document.addEventListener('visibilitychange', function () {
@@ -393,7 +397,7 @@
         if (playing) {
           pausedByVisibility = true;
           if (ctx && ctx.state === 'running') {
-            ctx.suspend().catch(function () {});
+            ctx.suspend().catch(function () { });
           }
           if (audioEl && !audioEl.paused) {
             audioEl.pause();
@@ -403,12 +407,12 @@
         pausedByVisibility = false;
         if (playing && !muted) {
           if (ctx && ctx.state === 'suspended') {
-            ctx.resume().catch(function () {});
+            ctx.resume().catch(function () { });
             nextNoteTime = ctx.currentTime + 0.05;
           }
           var src = getActiveSrc();
           if (src && audioEl) {
-            audioEl.play().catch(function () {});
+            audioEl.play().catch(function () { });
           }
         }
       }

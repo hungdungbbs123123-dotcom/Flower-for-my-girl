@@ -185,6 +185,7 @@ button:disabled {
     opacity: 0;
     transform: translateY(-10px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -234,6 +235,7 @@ button:disabled {
     opacity: 0;
     transform: translate(-50%, -8px) scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
@@ -255,7 +257,7 @@ button:disabled {
   pointer-events: none;
 }
 
-.bar > * {
+.bar>* {
   pointer-events: auto;
 }
 
@@ -1052,10 +1054,23 @@ button:disabled {
 }
 
 @keyframes lockShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-8px); }
-  50% { transform: translateX(8px); }
-  75% { transform: translateX(-5px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-8px);
+  }
+
+  50% {
+    transform: translateX(8px);
+  }
+
+  75% {
+    transform: translateX(-5px);
+  }
 }
 
 .ed-lock-sep {
@@ -1096,17 +1111,20 @@ button:disabled {
     padding: 0 8px;
     font-size: 12px;
   }
+
   .act {
     padding: 0 8px;
     font-size: 12px;
     height: 34px;
   }
+
   .letter {
     padding: 22px 18px 16px 26px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
@@ -1114,4 +1132,284 @@ button:disabled {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ===== Mobile & touch improvements ===== */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+canvas#c {
+  -webkit-touch-callout: none;
+}
+
+/* Dynamic viewport height so the iOS/Android address bar never hides content. */
+@supports (height: 100dvh) {
+
+  html,
+  body {
+    height: 100dvh;
+  }
+
+  .letter {
+    max-height: 82dvh;
+  }
+}
+
+.ov {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shbox {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+@supports (height: 100dvh) {
+  .shbox {
+    max-height: 92dvh;
+  }
+}
+
+/* iOS zooms into any field under 16px: keep fields at 16px on small screens. */
+@media (max-width: 820px) {
+
+  #ed input,
+  #ed textarea,
+  #sh-url,
+  #lock-in,
+  #music-url {
+    font-size: 16px;
+  }
+
+  #sh-url {
+    font-family: monospace;
+  }
+}
+
+/* Finger-friendly tap targets (>= ~40px). */
+@media (pointer: coarse) {
+  .pill-btn {
+    height: 40px;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+
+  .pill-btn.icon-only {
+    width: 40px;
+  }
+
+  .tab-btn {
+    height: 38px;
+    font-size: 13px;
+  }
+
+  .act {
+    height: 42px;
+    font-size: 13px;
+  }
+
+  .lact button,
+  #sh-qr-dl,
+  #clr-pass {
+    min-height: 42px;
+    padding: 8px 14px;
+  }
+
+  #music-url {
+    height: 42px;
+  }
+
+  .decor-row .sw {
+    width: 30px;
+    height: 30px;
+  }
+
+  .toast {
+    top: calc(env(safe-area-inset-top, 0px) + 100px);
+  }
+
+  .env {
+    width: min(82vw, 320px);
+    height: min(55vw, 213px);
+  }
+}
+
+/* Touch screens have no hover: stop "sticky" hover colours after a tap. */
+@media (hover: none) {
+  .act:hover:not(:disabled) {
+    background: var(--chip-bg);
+    color: inherit;
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  .act.main:hover:not(:disabled) {
+    background: linear-gradient(135deg, #ff7ea5, var(--accent));
+    color: #fff;
+  }
+
+  .pill-btn:hover,
+  .chip:hover:not(.on) {
+    transform: none;
+  }
+
+  .tab-btn:hover:not(.on),
+  .lact button:hover,
+  #sh-qr-dl:hover {
+    background: transparent;
+  }
+
+  #lbtn:hover::after {
+    left: -60%;
+  }
+}
+
+/* Narrow phones (<= 380px) */
+@media (max-width: 380px) {
+  .pill-btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .top-utils {
+    right: 8px;
+    gap: 4px;
+  }
+
+  .title h1 {
+    font-size: 24px;
+  }
+
+  .sh-qr-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .letter .to {
+    font-size: 25px;
+  }
+
+  .letter #msg {
+    font-size: 21px;
+  }
+}
+
+/* Phones held sideways: very little vertical space. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .title {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+    text-align: left;
+    padding-left: calc(env(safe-area-inset-left, 0px) + 14px);
+  }
+
+  .title h1 {
+    font-size: 22px;
+  }
+
+  .title p {
+    display: none;
+  }
+
+  .top-utils {
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
+  }
+
+  .bar {
+    padding-left: calc(8px + env(safe-area-inset-left, 0px));
+    padding-right: calc(8px + env(safe-area-inset-right, 0px));
+    gap: 4px;
+  }
+
+  .dock {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  #lbtn {
+    height: 38px;
+  }
+
+  .chip {
+    height: 44px;
+  }
+
+  .env {
+    width: min(48vw, 280px);
+    height: min(32vw, 187px);
+  }
+
+  .toast {
+    top: calc(env(safe-area-inset-top, 0px) + 50px);
+  }
+}
+
+/* ===== Flower notes ===== */
+.nt-field {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  padding: 9px 11px;
+  margin: 0 0 8px;
+  border: 1px solid rgba(224, 87, 125, 0.38);
+  border-radius: 10px;
+  background: #fff;
+  color: #5a2a3a;
+}
+
+textarea.nt-field {
+  resize: vertical;
+  min-height: 88px;
+}
+
+.nt-field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(224, 87, 125, 0.16);
+}
+
+.nv-box {
+  text-align: center;
+  width: min(92vw, 420px);
+}
+
+.nv-img {
+  display: block;
+  max-width: 100%;
+  max-height: 48vh;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  object-fit: contain;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+}
+
+.shbox p.nv-text {
+  font: 600 24px/1.4 "Dancing Script", cursive;
+  color: var(--accent-deep);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0 0 6px;
+}
+
+.nv-box .lact {
+  justify-content: center;
 }

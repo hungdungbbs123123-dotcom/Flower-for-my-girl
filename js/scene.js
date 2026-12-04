@@ -245,6 +245,7 @@
             sz: a[5],
             rot: a[6],
             bend: a[7],
+            note: a[8] || null,
             u: 0.08 + 0.84 * ((i * 0.618) % 1),
             v: 0.2 + Math.random() * 0.25,
             d: instant ? -10 : 0.3 + i * Math.min(0.32, 4 / Math.max(1, count)),
@@ -274,7 +275,7 @@
     function exportFlowers() {
       return FL.map(function (f) {
         var off = getFlowerNormOffset(f);
-        return [
+        var row = [
           f.type,
           f.ci,
           +off.fx.toFixed(3),
@@ -284,6 +285,8 @@
           +f.rot.toFixed(2),
           +f.bend.toFixed(2)
         ];
+        if (f.note) row.push(Object.assign({}, f.note));
+        return row;
       });
     }
 
@@ -587,8 +590,8 @@
             var wobble = reducedMotion
               ? 0
               : Math.sin(t * 1.1 + f.ph) * 0.05 +
-                f.kick * Math.sin(t * 18) * 0.25 +
-                Math.sin(f.s * Math.PI) * Math.sin(f.ph) * 1.4;
+              f.kick * Math.sin(t * 18) * 0.25 +
+              Math.sin(f.s * Math.PI) * Math.sin(f.ph) * 1.4;
             ctx.rotate(f.rot + wobble);
 
             if (!VIEW && f === selectedFlower) {
@@ -605,6 +608,29 @@
 
             FLW.drawHead(ctx, f, f.R, f.bl, false);
             ctx.restore();
+
+            /* Small pulsing heart badge marks flowers that hide a note or photo. */
+            if (f.note) {
+              var mx = f.hx + f.R * 0.82;
+              var my = f.hy - f.R * 0.95;
+              var pulse = reducedMotion ? 0 : (Math.sin(t * 3 + f.ph) + 1) * 0.5;
+              ctx.save();
+              ctx.strokeStyle = 'rgba(224,87,125,' + (0.5 - pulse * 0.35).toFixed(2) + ')';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(mx, my, 10 + pulse * 5, 0, TAU);
+              ctx.stroke();
+              ctx.fillStyle = '#e0577d';
+              ctx.beginPath();
+              ctx.arc(mx, my, 10, 0, TAU);
+              ctx.fill();
+              ctx.fillStyle = '#fff';
+              ctx.font = '12px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('♥', mx, my + 0.5);
+              ctx.restore();
+            }
           });
         } else {
           ORD = [];
@@ -738,7 +764,7 @@
         if (canvas.setPointerCapture) {
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
         }
       } else if (!VIEW && selectedFlower) {
         selectedFlower = null;
@@ -789,9 +815,17 @@
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
 
-    global.addEventListener('resize', function () {
+    var relayoutTimer = null;
+    function scheduleLayout() {
       layout(true);
-    });
+      /* iOS reports stale sizes right after rotation / toolbar changes; re-measure shortly after. */
+      clearTimeout(relayoutTimer);
+      relayoutTimer = setTimeout(function () {
+        layout(true);
+      }, 250);
+    }
+    global.addEventListener('resize', scheduleLayout);
+    global.addEventListener('orientationchange', scheduleLayout);
 
     function notifyChange(persist) {
       if (cb.onChange) {
@@ -857,6 +891,15 @@
       },
       hasSelection: function () {
         return !!selectedFlower;
+      },
+      getSelectedNote: function () {
+        return selectedFlower && selectedFlower.note ? Object.assign({}, selectedFlower.note) : null;
+      },
+      setSelectedNote: function (note) {
+        if (!selectedFlower) return false;
+        selectedFlower.note = note || null;
+        notifyChange(true);
+        return true;
       },
       isIntroDone: function () {
         return !!wrapDone;

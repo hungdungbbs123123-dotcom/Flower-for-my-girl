@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="vi">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Một bó hoa nhỏ, gửi riêng bạn</title>
-  <meta name="description" content="Tự tay kết một bó hoa số, viết thư tay và chọn nhạc nền để gửi tặng người thương qua một đường link duy nhất.">
+  <meta name="description"
+    content="Tự tay kết một bó hoa số, viết thư tay và chọn nhạc nền để gửi tặng người thương qua một đường link duy nhất.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="vi_VN">
   <meta property="og:title" content="Một bó hoa nhỏ, gửi riêng bạn">
@@ -14,7 +16,9 @@
   <meta name="twitter:description" content="Mở bó hoa nhỏ kèm lời chúc và giai điệu dịu êm được gửi riêng cho bạn.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Playfair+Display:ital,wght@0,500;1,400&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Playfair+Display:ital,wght@0,500;1,400&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/config.js"></script>
   <script defer src="js/flowers.js"></script>
@@ -25,6 +29,7 @@
   <script defer src="js/share.js"></script>
   <script defer src="js/app.js"></script>
 </head>
+
 <body>
   <canvas id="c" aria-label="Bó hoa tương tác"></canvas>
 
@@ -39,7 +44,8 @@
     <p id="title-sub">chạm để chọn hoa · kéo để sắp xếp · tùy chỉnh bên dưới</p>
   </header>
 
-  <div class="empty-hint" id="empty-hint" hidden>Chưa có bông hoa nào — hãy chọn loại hoa và bấm Thêm hoa bên dưới 🌸</div>
+  <div class="empty-hint" id="empty-hint" hidden>Chưa có bông hoa nào — hãy chọn loại hoa và bấm Thêm hoa bên dưới 🌸
+  </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <div class="bar">
@@ -94,14 +100,17 @@
         <div class="chips-scroll" id="tracks"></div>
         <div class="custom-music" id="custom-music-box" hidden>
           <div class="custom-music-row">
-            <input id="music-url" type="url" placeholder="Dán link file nhạc trực tiếp (https://.../nhac.mp3)" maxlength="500" aria-label="Link nhạc ngoài">
+            <input id="music-url" type="url" placeholder="Dán link file nhạc trực tiếp (https://.../nhac.mp3)"
+              maxlength="500" aria-label="Link nhạc ngoài">
             <button type="button" class="act main" id="music-apply">Nghe thử</button>
             <label class="act file-lbl" title="Chọn file nhạc từ máy để nghe thử">
               📁 Chọn file
               <input id="music-file" type="file" accept="audio/*" hidden>
             </label>
           </div>
-          <p class="music-note" id="music-note">Dùng link trực tiếp (.mp3, .m4a, .ogg) để người nhận link cũng nghe được. Nếu chọn file từ máy chỉ nghe thử được trên máy bạn (muốn gửi kèm hãy tải file vào thư mục assets/music/ trên GitHub).</p>
+          <p class="music-note" id="music-note">Dùng link trực tiếp (.mp3, .m4a, .ogg) để người nhận link cũng nghe
+            được. Nếu chọn file từ máy chỉ nghe thử được trên máy bạn (muốn gửi kèm hãy tải file vào thư mục
+            assets/music/ trên GitHub).</p>
         </div>
       </div>
 
@@ -113,6 +122,7 @@
           <button type="button" class="act" id="rst">↺ Xếp lại</button>
           <button type="button" class="act" id="scat">💥 Tung hoa</button>
           <button type="button" class="act" id="shw">🌸 Tung cánh</button>
+          <button type="button" class="act" id="note-flw" disabled>📝 Ghi chú hoa</button>
           <button type="button" class="act" id="wrt">✉️ Viết thư</button>
           <button type="button" class="act" id="prv">👁 Xem thử</button>
           <button type="button" class="act main" id="shr">📤 Chia sẻ</button>
@@ -125,7 +135,8 @@
   <div class="ov" id="sh" hidden>
     <div class="shbox" role="dialog" aria-modal="true" aria-labelledby="sh-title">
       <h3 id="sh-title">Liên kết bó hoa của bạn</h3>
-      <p>Gửi đường dẫn bên dưới cho người nhận: họ sẽ thấy đúng bó hoa, lời chúc và bản nhạc bạn đã chọn mà không thể chỉnh sửa.</p>
+      <p>Gửi đường dẫn bên dưới cho người nhận: họ sẽ thấy đúng bó hoa, lời chúc và bản nhạc bạn đã chọn mà không thể
+        chỉnh sửa.</p>
       <textarea id="sh-url" readonly rows="3" aria-label="Liên kết chia sẻ"></textarea>
       <div class="sh-qr-wrap" id="sh-qr-wrap">
         <canvas id="sh-qr" width="200" height="200" aria-label="Mã QR chia sẻ bó hoa"></canvas>
@@ -134,8 +145,10 @@
           <button type="button" id="sh-qr-dl">⬇ Tải mã QR</button>
         </div>
       </div>
-      <p class="sh-warn" id="sh-qr-err" hidden>Liên kết quá dài để tạo mã QR — bạn hãy sao chép đường dẫn ở trên nhé.</p>
-      <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm tra lại sau khi gửi.</p>
+      <p class="sh-warn" id="sh-qr-err" hidden>Liên kết quá dài để tạo mã QR — bạn hãy sao chép đường dẫn ở trên nhé.
+      </p>
+      <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm
+        tra lại sau khi gửi.</p>
       <p class="sh-hint" id="sh-hint" role="status"></p>
       <div class="lact">
         <button type="button" class="p" id="cp">Sao chép liên kết</button>
@@ -153,6 +166,36 @@
       <div class="lact">
         <button type="button" class="p" id="err-new">Tạo bó hoa mới</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Flower note editor (creator) -->
+  <div class="ov" id="nt" hidden>
+    <div class="shbox" role="dialog" aria-modal="true" aria-labelledby="nt-title">
+      <h3 id="nt-title">Ghi chú cho bông hoa này</h3>
+      <p>Khi người nhận chạm vào bông hoa, họ sẽ thấy ảnh và/hoặc lời nhắn bạn viết ở đây. Để trống cả hai để gỡ ghi
+        chú.</p>
+      <textarea class="nt-field" id="nt-text" rows="4" maxlength="300"
+        placeholder="Lời nhắn riêng cho bông hoa (tối đa 300 ký tự)"></textarea>
+      <input class="nt-field" id="nt-img" type="text" maxlength="500" inputmode="url" autocomplete="off"
+        placeholder="Link ảnh (https://.../anh.jpg) hoặc assets/img/anh1.jpg">
+      <p class="music-note">Ảnh không thể nhét vào link chia sẻ. Hãy dán link ảnh trực tiếp (đuôi .jpg, .png, .webp...)
+        hoặc tải ảnh lên thư mục <b>assets/img/</b> trên GitHub rồi gõ đường dẫn, ví dụ <b>assets/img/anh1.jpg</b>.</p>
+      <p class="sh-warn" id="nt-err" hidden></p>
+      <div class="lact">
+        <button type="button" id="nt-del">Gỡ ghi chú</button>
+        <button type="button" id="nt-cls">Hủy</button>
+        <button type="button" class="p" id="nt-save">Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Flower note popup (viewer) -->
+  <div class="ov" id="nv" hidden>
+    <div class="shbox nv-box" role="dialog" aria-modal="true" aria-label="Ghi chú của bông hoa">
+      <img class="nv-img" id="nv-img" alt="Ảnh kèm theo bông hoa" hidden>
+      <p class="nv-text" id="nv-text"></p>
+      <div class="lact"><button type="button" class="p" id="nv-cls">Đóng</button></div>
     </div>
   </div>
 
@@ -203,4 +246,5 @@
     </div>
   </div>
 </body>
+
 </html>
