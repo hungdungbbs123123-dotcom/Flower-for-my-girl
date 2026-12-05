@@ -1422,3 +1422,16 @@ textarea.nt-field {
 #nt-preview {
   max-height: 26vh;
 }
+
+/* Photo picker inside the flower note editor. */
+#nt-preview {
+  max-height: 150px;
+  margin: 0 auto 8px;
+}
+
+.nt-save-photo {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  min-height: 40px;
+}

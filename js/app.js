@@ -64,6 +64,10 @@
     var ntModal = $('nt');
     var ntText = $('nt-text');
     var ntImg = $('nt-img');
+    var ntFile = $('nt-file');
+    var ntPreview = $('nt-preview');
+    var ntPhotoMsg = $('nt-photo-msg');
+    var shPhotoWarn = $('sh-photo-warn');
     var ntErr = $('nt-err');
     var nvModal = $('nv');
     var nvImg = $('nv-img');
@@ -287,6 +291,169 @@
     }
 
 
+
+    /* Save any Blob: share sheet on phones, normal download elsewhere. */
+    function saveBlob(blob, filename, mime) {
+      return new Promise(function (resolve) {
+        var done = function () { resolve(true); };
+        var fallback = function () {
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          if (isIOS) { global.open(url, '_blank'); }
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          done();
+        };
+        try {
+          var file = new File([blob], filename, { type: mime });
+          if (navigator.canShare && navigator.canShare({ files: [file] }) && global.matchMedia('(pointer: coarse)').matches) {
+            navigator.share({ files: [file] }).then(done).catch(function (e) {
+              if (e && e.name === 'AbortError') { done(); } else { fallback(); }
+            });
+            return;
+          }
+        } catch (_) { }
+        fallback();
+      });
+    }
+
+    /* Photos picked from the device: shrunk to JPEG, named assets/img/<name>.jpg, previewed locally this session. */
+    var sessionImages = Object.create(null);
+    var pendingPhoto = null;
+    var savePhotoBtn = null;
+
+    function resolveImgSrc(src) {
+      return sessionImages[src] || src;
+    }
+
+    function decodeViaImg(file) {
+      return new Promise(function (resolve, reject) {
+        var url = URL.createObjectURL(file);
+        var im = new Image();
+        im.onload = function () { URL.revokeObjectURL(url); resolve(im); };
+        im.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+        im.src = url;
+      });
+    }
+
+    function decodeImageFile(file) {
+      if (typeof global.createImageBitmap === 'function') {
+        return global.createImageBitmap(file, { imageOrientation: 'from-image' })
+          .catch(function () { return global.createImageBitmap(file); })
+          .catch(function () { return decodeViaImg(file); });
+      }
+      return decodeViaImg(file);
+    }
+
+    function canvasToJpeg(canvas, quality) {
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (b) { resolve(b); }, 'image/jpeg', quality);
+      });
+    }
+
+    async function shrinkPhoto(file) {
+      var src = await decodeImageFile(file);
+      var w0 = src.naturalWidth || src.width;
+      var h0 = src.naturalHeight || src.height;
+      if (!w0 || !h0) throw new Error('empty');
+      var steps = [[1100, 0.82], [900, 0.72], [720, 0.65]];
+      var blob = null;
+      for (var i = 0; i < steps.length; i++) {
+        var k = Math.min(1, steps[i][0] / Math.max(w0, h0));
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w0 * k));
+        cv.height = Math.max(1, Math.round(h0 * k));
+        var c = cv.getContext('2d');
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, cv.width, cv.height);
+        c.drawImage(src, 0, 0, cv.width, cv.height);
+        blob = await canvasToJpeg(cv, steps[i][1]);
+        if (blob && blob.size <= 350 * 1024) break;
+      }
+      if (src.close) src.close();
+      if (!blob) throw new Error('encode');
+      return blob;
+    }
+
+    function updateNotePreview() {
+      if (!ntPreview) return;
+      var val = ntImg.value.trim();
+      ntPreview.hidden = true;
+      ntPreview.onload = null;
+      ntPreview.onerror = null;
+      if (!val || !SHARE.isValidImageSrc(val)) {
+        ntPreview.removeAttribute('src');
+        return;
+      }
+      ntPreview.onload = function () { ntPreview.hidden = false; };
+      ntPreview.onerror = function () { ntPreview.hidden = true; };
+      ntPreview.src = resolveImgSrc(val);
+    }
+
+    function resetPhotoUi() {
+      pendingPhoto = null;
+      if (ntPhotoMsg) {
+        ntPhotoMsg.hidden = true;
+        ntPhotoMsg.textContent = '';
+      }
+      if (savePhotoBtn) savePhotoBtn.hidden = true;
+      if (ntFile) ntFile.value = '';
+    }
+
+    function ensureSavePhotoBtn() {
+      if (savePhotoBtn || !ntPhotoMsg) return;
+      savePhotoBtn = document.createElement('button');
+      savePhotoBtn.type = 'button';
+      savePhotoBtn.className = 'act main nt-save-photo';
+      savePhotoBtn.textContent = '⬇ Lưu ảnh đã thu nhỏ về máy';
+      savePhotoBtn.hidden = true;
+      savePhotoBtn.onclick = function () {
+        if (!pendingPhoto) return;
+        saveBlob(pendingPhoto.blob, pendingPhoto.name, 'image/jpeg').then(function () {
+          showToast('Đã lưu ' + pendingPhoto.name + ' — nhớ tải file này lên assets/img/ trên GitHub nhé 📁', 3800);
+        });
+      };
+      ntPhotoMsg.parentNode.insertBefore(savePhotoBtn, ntPhotoMsg.nextSibling);
+    }
+
+    async function handlePickedPhoto(file) {
+      ensureSavePhotoBtn();
+      ntErr.hidden = true;
+      if (!file) return;
+      if (!/^image\//i.test(file.type) && !/\.(jpe?g|png|gif|webp|avif|heic|heif)$/i.test(file.name || '')) {
+        ntPhotoMsg.textContent = 'File này không phải ảnh. Hãy chọn ảnh .jpg, .png hoặc .webp nhé.';
+        ntPhotoMsg.hidden = false;
+        return;
+      }
+      if (file.size > 25 * 1024 * 1024) {
+        ntPhotoMsg.textContent = 'Ảnh quá lớn (trên 25 MB). Hãy chọn ảnh nhỏ hơn nhé.';
+        ntPhotoMsg.hidden = false;
+        return;
+      }
+      ntPhotoMsg.textContent = 'Đang thu nhỏ ảnh...';
+      ntPhotoMsg.hidden = false;
+      if (savePhotoBtn) savePhotoBtn.hidden = true;
+      try {
+        var blob = await shrinkPhoto(file);
+        var name = 'hoa-' + Date.now().toString(36) + '.jpg';
+        var path = 'assets/img/' + name;
+        sessionImages[path] = URL.createObjectURL(blob);
+        pendingPhoto = { blob: blob, name: name };
+        ntImg.value = path;
+        updateNotePreview();
+        ntPhotoMsg.textContent = 'Đã thu nhỏ ảnh còn khoảng ' + Math.max(1, Math.round(blob.size / 1024)) +
+          ' KB. Bấm nút bên dưới để lưu file "' + name + '" về máy, rồi tải nó vào thư mục assets/img/ trên GitHub — nếu không người nhận sẽ không thấy ảnh.';
+        if (savePhotoBtn) savePhotoBtn.hidden = false;
+      } catch (_) {
+        ntPhotoMsg.textContent = 'Không đọc được ảnh này. Hãy thử ảnh .jpg hoặc .png khác nhé.';
+      }
+    }
+
     /* ---- Flower notes: popup for viewers, editor for the creator ---- */
     function openNoteView(note) {
       if (!nvModal) return;
@@ -302,7 +469,7 @@
         nvText.hidden = false;
       };
       if (note.i && SHARE.isValidImageSrc(note.i)) {
-        nvImg.src = note.i;
+        nvImg.src = resolveImgSrc(note.i);
       } else {
         nvImg.removeAttribute('src');
       }
@@ -328,9 +495,23 @@
         ntText.value = cur.t || '';
         ntImg.value = cur.i || '';
         ntErr.hidden = true;
+        resetPhotoUi();
+        updateNotePreview();
         ntModal.hidden = false;
         ntText.focus();
       };
+
+      if (ntFile) {
+        ntFile.onchange = function () {
+          handlePickedPhoto(ntFile.files && ntFile.files[0]);
+        };
+      }
+      ntImg.addEventListener('input', function () {
+        if (pendingPhoto && ntImg.value.trim() !== 'assets/img/' + pendingPhoto.name) {
+          resetPhotoUi();
+        }
+        updateNotePreview();
+      });
 
       $('nt-cls').onclick = closeNoteEditor;
       $('nt-del').onclick = function () {
@@ -804,6 +985,20 @@
         var url = await SHARE.buildShareUrl(buildPayload(true));
         shUrl.value = url;
         shWarn.hidden = url.length <= 2000;
+        if (shPhotoWarn) {
+          var repoImgs = [];
+          scene.exportFlowers().forEach(function (r) {
+            var n = r[8];
+            if (n && n.i && !/^https?:\/\//i.test(n.i) && repoImgs.indexOf(n.i) === -1) repoImgs.push(n.i);
+          });
+          if (repoImgs.length) {
+            shPhotoWarn.textContent = 'Bó hoa có ' + repoImgs.length + ' ảnh lấy từ trang của bạn (' + repoImgs.join(', ') +
+              '). Hãy chắc chắn các file này đã được tải lên GitHub, nếu chưa người nhận sẽ không thấy ảnh.';
+            shPhotoWarn.hidden = false;
+          } else {
+            shPhotoWarn.hidden = true;
+          }
+        }
         shNativeBtn.hidden = typeof navigator.share !== 'function';
         if (global.BQ_QR && shQrCanvas && shQrWrap && shQrErr) {
           var qrOk = global.BQ_QR.renderToCanvas(shQrCanvas, url, { size: 220 });
