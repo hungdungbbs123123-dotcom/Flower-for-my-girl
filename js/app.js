@@ -468,8 +468,15 @@
           b.setAttribute('aria-label', 'Giấy gói ' + w.name);
           b.dataset.w = w.id;
           b.style.background = 'linear-gradient(135deg,' + w.c1 + ',' + w.c2 + ')';
+          var swUrl = global.BQ_FLOWERS && global.BQ_FLOWERS.wrapSwatchURL ? global.BQ_FLOWERS.wrapSwatchURL(w) : '';
+          if (swUrl) {
+            b.style.backgroundImage = 'url(' + swUrl + ')';
+            b.style.backgroundSize = 'cover';
+            b.style.backgroundPosition = 'center';
+          }
           b.onclick = function () {
             curWrap = w.id;
+            showToast('Giấy gói: ' + w.name, 1400);
             scene.setStyle({ wrap: curWrap });
             markPickers();
             saveDraft();

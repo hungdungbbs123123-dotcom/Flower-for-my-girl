@@ -429,6 +429,333 @@
     ctx.restore();
   }
 
+  /* ---------- Wrapping paper textures ---------- */
+
+  function hashStr(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  /* Small seeded PRNG so a texture looks identical on every redraw and device. */
+  function makeRng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function grain(c, w, h, R, amt, u) {
+    var n = Math.min(3500, Math.floor((w * h) / Math.max(4, u * 0.9)));
+    var sz = Math.max(1, u * 0.12);
+    for (var i = 0; i < n; i++) {
+      c.fillStyle = R() < 0.5 ? 'rgba(0,0,0,' + amt + ')' : 'rgba(255,255,255,' + amt * 1.4 + ')';
+      c.fillRect(R() * w, R() * h, sz, sz);
+    }
+  }
+
+  function heartPath(c, x, y, s) {
+    c.beginPath();
+    c.moveTo(x, y + s * 0.9);
+    c.bezierCurveTo(x - s * 1.3, y + s * 0.1, x - s * 0.7, y - s * 0.8, x, y - s * 0.25);
+    c.bezierCurveTo(x + s * 0.7, y - s * 0.8, x + s * 1.3, y + s * 0.1, x, y + s * 0.9);
+    c.closePath();
+  }
+
+  function bloom(c, x, y, r, petal, center, rot) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    c.fillStyle = petal;
+    for (var k = 0; k < 5; k++) {
+      c.save();
+      c.rotate((k * TAU) / 5);
+      c.beginPath();
+      c.ellipse(0, -r * 0.62, r * 0.4, r * 0.62, 0, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+    dot(c, 0, 0, r * 0.26, center);
+    c.restore();
+  }
+
+  /* Paints one full paper sheet (base colour + material) into a w x h area. u = pattern unit in px. */
+  function paintPaper(c, wrap, w, h, u) {
+    var R = makeRng(hashStr(wrap.id));
+    var tex = wrap.tex || 'matte';
+    var pat = wrap.pat || wrap.c2;
+    var g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, wrap.c1);
+    g.addColorStop(1, wrap.c2);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+
+    var x, y, row, n, i;
+
+    if (tex === 'kraft') {
+      grain(c, w, h, R, 0.05, u);
+      n = Math.min(700, Math.floor((w * h) / (u * u * 2.6)));
+      c.strokeStyle = wrap.line;
+      c.lineWidth = Math.max(0.6, u * 0.05);
+      for (i = 0; i < n; i++) {
+        x = R() * w;
+        y = R() * h;
+        var a = R() * Math.PI;
+        var len = u * (0.4 + R() * 1.2);
+        c.globalAlpha = 0.25 + R() * 0.45;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    } else if (tex === 'news') {
+      var rh = u * 0.4;
+      c.fillStyle = 'rgba(45,40,32,0.5)';
+      for (y = rh; y < h; y += rh * 1.6) {
+        x = u * 0.3;
+        if (y > h * 0.2 && R() < 0.11) {
+          c.fillStyle = 'rgba(30,26,22,0.72)';
+          c.fillRect(u * 0.3, y, w * (0.45 + R() * 0.4), rh * 1.5);
+          c.fillStyle = 'rgba(45,40,32,0.5)';
+          y += rh * 1.2;
+          continue;
+        }
+        while (x < w - u * 0.3) {
+          var bl = u * (0.4 + R() * 1.7);
+          c.fillRect(x, y, Math.min(bl, w - x - u * 0.3), rh * 0.52);
+          x += bl + u * 0.26;
+        }
+      }
+      c.strokeStyle = 'rgba(45,40,32,0.18)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(w * 0.5, 0);
+      c.lineTo(w * 0.5, h);
+      c.stroke();
+      var st = c.createRadialGradient(w * 0.7, h * 0.3, 0, w * 0.7, h * 0.3, w * 0.8);
+      st.addColorStop(0, 'rgba(190,150,70,0.18)');
+      st.addColorStop(1, 'rgba(190,150,70,0)');
+      c.fillStyle = st;
+      c.fillRect(0, 0, w, h);
+      grain(c, w, h, R, 0.04, u);
+    } else if (tex === 'dots') {
+      var sp = u * 1.35;
+      c.fillStyle = pat;
+      for (row = 0, y = sp * 0.5; y < h + sp; y += sp * 0.9, row++) {
+        for (x = (row % 2) * sp * 0.5; x < w + sp; x += sp) {
+          c.beginPath();
+          c.arc(x, y, u * 0.27, 0, TAU);
+          c.fill();
+        }
+      }
+      grain(c, w, h, R, 0.025, u);
+    } else if (tex === 'stripes') {
+      var diag = Math.sqrt(w * w + h * h);
+      c.save();
+      c.translate(w / 2, h / 2);
+      c.rotate(-0.55);
+      c.fillStyle = pat;
+      for (x = -diag; x < diag; x += u * 1.6) {
+        c.fillRect(x, -diag, u * 0.8, diag * 2);
+      }
+      c.restore();
+      grain(c, w, h, R, 0.03, u);
+    } else if (tex === 'check') {
+      c.fillStyle = pat;
+      c.globalAlpha = 0.38;
+      for (x = 0; x < w; x += u * 2.3) c.fillRect(x, 0, u * 1.15, h);
+      for (y = 0; y < h; y += u * 2.3) c.fillRect(0, y, w, u * 1.15);
+      c.globalAlpha = 1;
+      grain(c, w, h, R, 0.03, u);
+    } else if (tex === 'floral') {
+      var fs = u * 2.7;
+      var cols = ['#e8789a', '#f2a3b8', '#d9a0e0', '#f5b17a'];
+      for (row = 0, y = fs * 0.5; y < h + fs; y += fs * 0.85, row++) {
+        for (x = (row % 2) * fs * 0.5; x < w + fs; x += fs) {
+          var jx = (R() - 0.5) * u * 0.5;
+          var jy = (R() - 0.5) * u * 0.5;
+          bloom(c, x + jx, y + jy, u * 0.55, cols[Math.floor(R() * cols.length)], '#ffe9a8', R() * TAU);
+          c.fillStyle = 'rgba(122,176,118,0.8)';
+          c.beginPath();
+          c.ellipse(x + fs * 0.27, y + fs * 0.22, u * 0.32, u * 0.13, 0.7, 0, TAU);
+          c.fill();
+        }
+      }
+      grain(c, w, h, R, 0.025, u);
+    } else if (tex === 'hearts') {
+      var hs = u * 1.9;
+      for (row = 0, y = hs * 0.5; y < h + hs; y += hs * 0.9, row++) {
+        for (x = (row % 2) * hs * 0.5; x < w + hs; x += hs) {
+          c.save();
+          c.translate(x, y);
+          c.rotate((R() - 0.5) * 0.7);
+          c.fillStyle = pat;
+          c.globalAlpha = 0.55 + R() * 0.35;
+          heartPath(c, 0, 0, u * (0.38 + R() * 0.2));
+          c.fill();
+          c.restore();
+        }
+      }
+      c.globalAlpha = 1;
+      grain(c, w, h, R, 0.025, u);
+    } else if (tex === 'lace') {
+      var ls = u * 1.9;
+      c.strokeStyle = pat;
+      c.lineWidth = Math.max(0.7, u * 0.09);
+      for (row = 0, y = ls * 0.5; y < h + ls; y += ls * 0.87, row++) {
+        for (x = (row % 2) * ls * 0.5; x < w + ls; x += ls) {
+          c.globalAlpha = 0.75;
+          c.beginPath();
+          c.arc(x, y, ls * 0.46, 0, TAU);
+          c.stroke();
+          for (i = 0; i < 6; i++) {
+            var la = (i * TAU) / 6;
+            c.beginPath();
+            c.arc(x + Math.cos(la) * ls * 0.46, y + Math.sin(la) * ls * 0.46, ls * 0.12, 0, TAU);
+            c.stroke();
+          }
+          dot(c, x, y, ls * 0.07, pat);
+        }
+      }
+      c.globalAlpha = 1;
+      grain(c, w, h, R, 0.02, u);
+    } else if (tex === 'linen') {
+      c.lineWidth = 0.7;
+      for (y = 0; y < h; y += Math.max(1.4, u * 0.2)) {
+        c.strokeStyle = R() < 0.5 ? 'rgba(80,60,30,' + (0.04 + R() * 0.08) + ')' : 'rgba(255,255,255,' + (0.05 + R() * 0.1) + ')';
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(w, y);
+        c.stroke();
+      }
+      for (x = 0; x < w; x += Math.max(1.4, u * 0.2)) {
+        c.strokeStyle = R() < 0.5 ? 'rgba(80,60,30,' + (0.04 + R() * 0.08) + ')' : 'rgba(255,255,255,' + (0.05 + R() * 0.1) + ')';
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x, h);
+        c.stroke();
+      }
+      c.strokeStyle = 'rgba(90,70,40,0.22)';
+      c.lineWidth = Math.max(1, u * 0.08);
+      for (i = 0; i < 60; i++) {
+        x = R() * w;
+        y = R() * h;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + (R() < 0.5 ? u * (0.5 + R()) : 0), y + (R() < 0.5 ? 0 : u * (0.5 + R())));
+        c.stroke();
+      }
+    } else if (tex === 'tissue') {
+      n = 46;
+      for (i = 0; i < n; i++) {
+        x = R() * w;
+        y = R() * h;
+        c.strokeStyle = R() < 0.5 ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.07)';
+        c.lineWidth = u * (0.06 + R() * 0.14);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(x + (R() - 0.5) * u * 4, y + (R() - 0.5) * u * 4, x + (R() - 0.5) * u * 7, y + (R() - 0.5) * u * 7);
+        c.stroke();
+      }
+      for (i = 0; i < 7; i++) {
+        var bx = R() * w;
+        var by2 = R() * h;
+        var bg = c.createRadialGradient(bx, by2, 0, bx, by2, u * 3.5);
+        bg.addColorStop(0, R() < 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.06)');
+        bg.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = bg;
+        c.fillRect(bx - u * 4, by2 - u * 4, u * 8, u * 8);
+      }
+      grain(c, w, h, R, 0.02, u);
+    } else if (tex === 'satin') {
+      var sg = c.createLinearGradient(0, 0, w, h * 0.7);
+      sg.addColorStop(0, 'rgba(255,255,255,0)');
+      sg.addColorStop(0.22, 'rgba(255,255,255,0.42)');
+      sg.addColorStop(0.38, 'rgba(255,255,255,0)');
+      sg.addColorStop(0.6, 'rgba(255,255,255,0.3)');
+      sg.addColorStop(0.78, 'rgba(0,0,0,0.1)');
+      sg.addColorStop(1, 'rgba(255,255,255,0.14)');
+      c.fillStyle = sg;
+      c.fillRect(0, 0, w, h);
+      grain(c, w, h, R, 0.015, u);
+    } else if (tex === 'velvet') {
+      grain(c, w, h, R, 0.09, u);
+      var vg = c.createRadialGradient(w * 0.35, h * 0.3, 0, w * 0.35, h * 0.3, w * 0.75);
+      vg.addColorStop(0, 'rgba(255,255,255,0.2)');
+      vg.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = vg;
+      c.fillRect(0, 0, w, h);
+    } else if (tex === 'foil') {
+      var fg = c.createLinearGradient(0, 0, w, h);
+      fg.addColorStop(0, wrap.c1);
+      fg.addColorStop(0.3, '#fff6cf');
+      fg.addColorStop(0.52, wrap.c2);
+      fg.addColorStop(0.78, wrap.c1);
+      fg.addColorStop(1, wrap.c2);
+      c.fillStyle = fg;
+      c.fillRect(0, 0, w, h);
+      n = Math.min(300, Math.floor((w * h) / (u * u * 2.2)));
+      for (i = 0; i < n; i++) {
+        x = R() * w;
+        y = R() * h;
+        var sz = u * (0.8 + R() * 1.6);
+        c.fillStyle = R() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(95,55,5,0.11)';
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + sz * (R() - 0.2), y + sz * (R() - 0.5));
+        c.lineTo(x + sz * (R() - 0.5), y + sz * R());
+        c.closePath();
+        c.fill();
+      }
+    } else {
+      grain(c, w, h, R, 0.045, u);
+    }
+  }
+
+  var wrapTex = { key: '', canvas: null };
+
+  function getWrapTexture(wrap, w, h, u) {
+    var dpr = Math.min(global.devicePixelRatio || 1, 2);
+    var key = wrap.id + '|' + w + 'x' + h + '|' + dpr + '|' + Math.round(u * 10);
+    if (wrapTex.key === key && wrapTex.canvas) return wrapTex.canvas;
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * dpr));
+    cv.height = Math.max(1, Math.round(h * dpr));
+    var c = cv.getContext('2d');
+    c.scale(dpr, dpr);
+    paintPaper(c, wrap, w, h, u);
+    wrapTex.key = key;
+    wrapTex.canvas = cv;
+    return cv;
+  }
+
+  var swatchCache = Object.create(null);
+
+  /* Small data-URL preview of a paper style, used by the picker swatches. */
+  function wrapSwatchURL(wrap) {
+    if (!wrap) return '';
+    if (swatchCache[wrap.id]) return swatchCache[wrap.id];
+    try {
+      var size = 56;
+      var cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      var c = cv.getContext('2d');
+      paintPaper(c, wrap, size, size, 6.5);
+      swatchCache[wrap.id] = cv.toDataURL('image/png');
+    } catch (_) {
+      swatchCache[wrap.id] = '';
+    }
+    return swatchCache[wrap.id];
+  }
+
   function drawWrap(ctx, a, cx, B, S, wrapId, ribbonId) {
     if (a <= 0) return;
     var wrap = (CFG.WRAP_MAP && CFG.WRAP_MAP[wrapId]) || CFG.WRAPS[0];
@@ -448,14 +775,38 @@
     p.quadraticCurveTo(cx + pw * 0.5, ty - S * 0.035, cx, ty + S * 0.012);
     p.quadraticCurveTo(cx - pw * 0.5, ty - S * 0.035, cx - pw, ty);
 
-    var g = ctx.createLinearGradient(cx - pw, ty, cx + pw, by);
-    g.addColorStop(0, wrap.c1);
-    g.addColorStop(1, wrap.c2);
-    ctx.fillStyle = g;
+    /* Soft drop shadow under the cone. */
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.2)';
+    ctx.shadowBlur = S * 0.035;
+    ctx.shadowOffsetY = S * 0.012;
+    ctx.fillStyle = wrap.c2;
     ctx.fill(p);
+    ctx.restore();
 
     ctx.save();
     ctx.clip(p);
+
+    /* Paper material (cached texture). */
+    var texW = Math.ceil(pw * 2) + 2;
+    var texH = Math.ceil(by - ty + S * 0.06);
+    var x0 = cx - pw - 1;
+    var y0 = ty - S * 0.04;
+    ctx.drawImage(getWrapTexture(wrap, texW, texH, Math.max(5, S * 0.04)), x0, y0, texW, texH);
+
+    /* Shading on the left and right of the cone for volume. */
+    var shL = ctx.createLinearGradient(cx - pw, 0, cx - pw * 0.15, 0);
+    shL.addColorStop(0, 'rgba(0,0,0,0.16)');
+    shL.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shL;
+    ctx.fillRect(cx - pw, ty - S * 0.05, pw * 0.85, by - ty + S * 0.06);
+    var shR = ctx.createLinearGradient(cx + pw, 0, cx + pw * 0.3, 0);
+    shR.addColorStop(0, 'rgba(0,0,0,0.11)');
+    shR.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shR;
+    ctx.fillRect(cx + pw * 0.3, ty - S * 0.05, pw * 0.7, by - ty + S * 0.06);
+
+    /* Front flap highlight and crease. */
     ctx.fillStyle = wrap.hi;
     ctx.beginPath();
     ctx.moveTo(cx, by);
@@ -470,12 +821,51 @@
     ctx.lineTo(cx - pw * 0.1, ty);
     ctx.stroke();
 
+    /* Light pleats fanning from the tip. */
+    [-0.62, -0.34, 0.5].forEach(function (k) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.07)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, by);
+      ctx.lineTo(cx + pw * k, ty);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.moveTo(cx + 1.5, by);
+      ctx.lineTo(cx + pw * k + 1.5, ty);
+      ctx.stroke();
+    });
+
+    /* Folded-over lining along the opening. */
+    ctx.beginPath();
+    ctx.moveTo(cx - pw, ty);
+    ctx.quadraticCurveTo(cx - pw * 0.5, ty - S * 0.035, cx, ty + S * 0.012);
+    ctx.quadraticCurveTo(cx + pw * 0.5, ty - S * 0.035, cx + pw, ty);
+    ctx.lineTo(cx + pw, ty + S * 0.03);
+    ctx.quadraticCurveTo(cx + pw * 0.5, ty - S * 0.002, cx, ty + S * 0.046);
+    ctx.quadraticCurveTo(cx - pw * 0.5, ty - S * 0.002, cx - pw, ty + S * 0.03);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fill();
+    ctx.strokeStyle = wrap.line;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     var yr = ty + (by - ty) * 0.36;
     ctx.fillStyle = ribbon.band;
     ctx.fillRect(cx - pw, yr - S * 0.017, pw * 2, S * 0.034);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(cx - pw, yr - S * 0.017, pw * 2, S * 0.01);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(cx - pw, yr + S * 0.009, pw * 2, S * 0.008);
     ctx.restore();
 
-    var yr2 = ty + (by - ty) * 0.36;
+    /* Fine outline for crisp edges. */
+    ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+    ctx.lineWidth = 1;
+    ctx.stroke(p);
+
+    var yr2 = yr;
     ctx.save();
     ctx.translate(cx, yr2);
     var k = S;
@@ -524,6 +914,7 @@
     drawStem: drawStem,
     drawGreenery: drawGreenery,
     drawWrap: drawWrap,
+    wrapSwatchURL: wrapSwatchURL,
     createIconCanvas: createIconCanvas
   };
 })(window);

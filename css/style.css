@@ -1413,3 +1413,12 @@ textarea.nt-field {
 .nv-box .lact {
   justify-content: center;
 }
+
+.nt-pick {
+  margin-bottom: 8px;
+  min-height: 40px;
+}
+
+#nt-preview {
+  max-height: 26vh;
+}

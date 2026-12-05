@@ -37,14 +37,27 @@
     { id: 'babys_breath', name: 'Hoa bi', emoji: null, defaultColor: 4, meaning: 'Những điều nhỏ bé thuần khiết nhưng mãi ở bên bạn.' }
   ];
 
-  /* Wrapping paper palettes. */
+  /* Wrapping paper styles. `tex` picks the texture painted in flowers.js; `pat` is the pattern colour.
+     Keep existing ids stable: they are stored inside links that were already sent. */
   var WRAPS = [
-    { id: 'kraft', name: 'Kraft ấm', c1: '#f1d4ae', c2: '#d3a674', line: 'rgba(120,70,30,.25)', hi: 'rgba(255,255,255,.22)' },
-    { id: 'blush', name: 'Hồng phấn', c1: '#ffe0eb', c2: '#f2adc6', line: 'rgba(180,65,105,.22)', hi: 'rgba(255,255,255,.32)' },
-    { id: 'cream', name: 'Trắng kem', c1: '#fffdf8', c2: '#e9dcc9', line: 'rgba(145,115,85,.22)', hi: 'rgba(255,255,255,.4)' },
-    { id: 'noir', name: 'Đen sang trọng', c1: '#42394a', c2: '#1f1a24', line: 'rgba(255,255,255,.16)', hi: 'rgba(255,255,255,.09)' },
-    { id: 'sage', name: 'Xanh lá dịu', c1: '#deeedc', c2: '#a6cca2', line: 'rgba(55,105,65,.22)', hi: 'rgba(255,255,255,.26)' },
-    { id: 'lilac', name: 'Tím mộng', c1: '#efe0ff', c2: '#c5a2ef', line: 'rgba(105,60,165,.22)', hi: 'rgba(255,255,255,.28)' }
+    { id: 'kraft', name: 'Kraft ấm', c1: '#f1d4ae', c2: '#d3a674', line: 'rgba(120,70,30,.25)', hi: 'rgba(255,255,255,.22)', tex: 'kraft' },
+    { id: 'blush', name: 'Hồng phấn (giấy lụa)', c1: '#ffe0eb', c2: '#f2adc6', line: 'rgba(180,65,105,.22)', hi: 'rgba(255,255,255,.32)', tex: 'tissue' },
+    { id: 'cream', name: 'Trắng kem', c1: '#fffdf8', c2: '#e9dcc9', line: 'rgba(145,115,85,.22)', hi: 'rgba(255,255,255,.4)', tex: 'matte' },
+    { id: 'noir', name: 'Đen sang trọng', c1: '#42394a', c2: '#1f1a24', line: 'rgba(255,255,255,.16)', hi: 'rgba(255,255,255,.09)', tex: 'matte' },
+    { id: 'sage', name: 'Xanh lá dịu', c1: '#deeedc', c2: '#a6cca2', line: 'rgba(55,105,65,.22)', hi: 'rgba(255,255,255,.26)', tex: 'matte' },
+    { id: 'lilac', name: 'Tím mộng (giấy lụa)', c1: '#efe0ff', c2: '#c5a2ef', line: 'rgba(105,60,165,.22)', hi: 'rgba(255,255,255,.28)', tex: 'tissue' },
+    { id: 'news', name: 'Giấy báo cũ', c1: '#f1ead8', c2: '#d9cfb6', line: 'rgba(60,50,35,.25)', hi: 'rgba(255,255,255,.18)', tex: 'news' },
+    { id: 'polka', name: 'Chấm bi hồng', c1: '#fff1f4', c2: '#ffd9e3', pat: '#e0577d', line: 'rgba(180,65,105,.2)', hi: 'rgba(255,255,255,.35)', tex: 'dots' },
+    { id: 'stripe', name: 'Sọc xanh', c1: '#ffffff', c2: '#eef3fb', pat: '#86aedc', line: 'rgba(70,100,150,.2)', hi: 'rgba(255,255,255,.4)', tex: 'stripes' },
+    { id: 'gingham', name: 'Caro đỏ', c1: '#fffafa', c2: '#fff0f0', pat: '#d6386d', line: 'rgba(160,40,70,.2)', hi: 'rgba(255,255,255,.35)', tex: 'check' },
+    { id: 'floral', name: 'Hoa nhí', c1: '#fff8f0', c2: '#f6e4d8', pat: '#e8789a', line: 'rgba(160,90,90,.2)', hi: 'rgba(255,255,255,.35)', tex: 'floral' },
+    { id: 'hearts', name: 'Trái tim', c1: '#ffe6ee', c2: '#ffc4d6', pat: '#d6386d', line: 'rgba(180,50,90,.22)', hi: 'rgba(255,255,255,.32)', tex: 'hearts' },
+    { id: 'lace', name: 'Ren trắng', c1: '#fffdfb', c2: '#f1e8e0', pat: 'rgba(176,132,122,.85)', line: 'rgba(150,110,100,.22)', hi: 'rgba(255,255,255,.45)', tex: 'lace' },
+    { id: 'linen', name: 'Vải lanh', c1: '#ebe0ca', c2: '#cdbd9f', line: 'rgba(110,90,60,.25)', hi: 'rgba(255,255,255,.2)', tex: 'linen' },
+    { id: 'mint', name: 'Giấy lụa bạc hà', c1: '#e2f6ee', c2: '#b7e3d2', line: 'rgba(50,120,95,.2)', hi: 'rgba(255,255,255,.3)', tex: 'tissue' },
+    { id: 'satin', name: 'Lụa satin hồng', c1: '#f9cddb', c2: '#dd7f9f', line: 'rgba(150,40,80,.2)', hi: 'rgba(255,255,255,.3)', tex: 'satin' },
+    { id: 'velvet', name: 'Nhung đỏ rượu', c1: '#92213a', c2: '#5a1021', line: 'rgba(255,200,210,.16)', hi: 'rgba(255,255,255,.1)', tex: 'velvet' },
+    { id: 'foil', name: 'Nhũ vàng', c1: '#f8dc82', c2: '#c4902a', line: 'rgba(110,70,10,.28)', hi: 'rgba(255,255,255,.3)', tex: 'foil' }
   ];
 
   /* Ribbon palettes. */
