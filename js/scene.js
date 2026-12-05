@@ -608,29 +608,57 @@
 
             FLW.drawHead(ctx, f, f.R, f.bl, false);
             ctx.restore();
+          });
+
+          /* Marks are drawn after all heads so neighbouring flowers never cover them. */
+          ORD.forEach(function (f) {
+            /* Noted flowers glow as soon as the bouquet has come together. */
+            if (f.R < 1 || !f.note) return;
+            if (wrapDone) {
+              var beat = reducedMotion ? 0.5 : (Math.sin(t * 2.6 + f.ph) + 1) * 0.5;
+              var gr1 = f.R * (1.7 + beat * 0.35);
+              var halo = ctx.createRadialGradient(f.hx, f.hy, f.R * 0.3, f.hx, f.hy, gr1);
+              halo.addColorStop(0, 'rgba(255,236,150,0)');
+              halo.addColorStop(0.5, 'rgba(255,222,110,' + (0.5 + beat * 0.35).toFixed(2) + ')');
+              halo.addColorStop(1, 'rgba(255,210,90,0)');
+              ctx.save();
+              ctx.fillStyle = halo;
+              ctx.beginPath();
+              ctx.arc(f.hx, f.hy, gr1, 0, TAU);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255,248,205,' + (0.65 + beat * 0.35).toFixed(2) + ')';
+              ctx.lineWidth = 2.5;
+              ctx.shadowColor = '#ffcf4a';
+              ctx.shadowBlur = 14;
+              ctx.beginPath();
+              ctx.arc(f.hx, f.hy, f.R * 1.15, 0, TAU);
+              ctx.stroke();
+              ctx.restore();
+              if (!reducedMotion && Math.random() < dt * 2) {
+                spark(f.hx + (Math.random() - 0.5) * f.R * 2, f.hy + (Math.random() - 0.5) * f.R * 2, 1);
+              }
+            }
 
             /* Small pulsing heart badge marks flowers that hide a note or photo. */
-            if (f.note) {
-              var mx = f.hx + f.R * 0.82;
-              var my = f.hy - f.R * 0.95;
-              var pulse = reducedMotion ? 0 : (Math.sin(t * 3 + f.ph) + 1) * 0.5;
-              ctx.save();
-              ctx.strokeStyle = 'rgba(224,87,125,' + (0.5 - pulse * 0.35).toFixed(2) + ')';
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(mx, my, 10 + pulse * 5, 0, TAU);
-              ctx.stroke();
-              ctx.fillStyle = '#e0577d';
-              ctx.beginPath();
-              ctx.arc(mx, my, 10, 0, TAU);
-              ctx.fill();
-              ctx.fillStyle = '#fff';
-              ctx.font = '12px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText('♥', mx, my + 0.5);
-              ctx.restore();
-            }
+            var mx = f.hx + f.R * 0.82;
+            var my = f.hy - f.R * 0.95;
+            var pulse = reducedMotion ? 0 : (Math.sin(t * 3 + f.ph) + 1) * 0.5;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(224,87,125,' + (0.5 - pulse * 0.35).toFixed(2) + ')';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(mx, my, 10 + pulse * 5, 0, TAU);
+            ctx.stroke();
+            ctx.fillStyle = '#e0577d';
+            ctx.beginPath();
+            ctx.arc(mx, my, 10, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('♥', mx, my + 0.5);
+            ctx.restore();
           });
         } else {
           ORD = [];
@@ -734,6 +762,13 @@
     }
 
     function hitTest(p) {
+      /* A glowing flower wins over any flower overlapping it. */
+      if (VIEW && wrapDone) {
+        for (var n = ORD.length - 1; n >= 0; n--) {
+          var nf = ORD[n];
+          if (nf.note && nf.R > 4 && Math.hypot(p.x - nf.hx, p.y - nf.hy) < nf.R * 1.15) return nf;
+        }
+      }
       for (var i = ORD.length - 1; i >= 0; i--) {
         var f = ORD[i];
         var offY = f.type === 'tulip' ? f.R * 0.2 : f.type === 'lavender' ? f.R * 0.35 : 0;
@@ -874,6 +909,11 @@
       sparkleRandom: sparkleRandom,
       setView: setView,
       setSuppressed: setSuppressed,
+      getNoteCount: function () {
+        return FL.filter(function (f) {
+          return f.note;
+        }).length;
+      },
       setStyle: function (style) {
         if (!style) return;
         if (style.wrap && CFG.WRAP_MAP && CFG.WRAP_MAP[style.wrap]) wrapId = style.wrap;

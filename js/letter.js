@@ -192,6 +192,7 @@
       ov.hidden = true;
       edEl.hidden = true;
       if (lockBox) lockBox.hidden = true;
+      if (opts.onClose) opts.onClose();
     }
 
     env.onclick = function () {

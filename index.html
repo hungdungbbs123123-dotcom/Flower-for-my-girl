@@ -149,6 +149,7 @@
       </p>
       <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm
         tra lại sau khi gửi.</p>
+      <p class="sh-warn" id="sh-photo-warn" hidden></p>
       <p class="sh-hint" id="sh-hint" role="status"></p>
       <div class="lact">
         <button type="button" class="p" id="cp">Sao chép liên kết</button>
@@ -179,8 +180,14 @@
         placeholder="Lời nhắn riêng cho bông hoa (tối đa 300 ký tự)"></textarea>
       <input class="nt-field" id="nt-img" type="text" maxlength="500" inputmode="url" autocomplete="off"
         placeholder="Link ảnh (https://.../anh.jpg) hoặc assets/img/anh1.jpg">
-      <p class="music-note">Ảnh không thể nhét vào link chia sẻ. Hãy dán link ảnh trực tiếp (đuôi .jpg, .png, .webp...)
-        hoặc tải ảnh lên thư mục <b>assets/img/</b> trên GitHub rồi gõ đường dẫn, ví dụ <b>assets/img/anh1.jpg</b>.</p>
+      <label class="act file-lbl nt-pick">📷 Chọn ảnh từ máy
+        <input id="nt-file" type="file" accept="image/*" hidden>
+      </label>
+      <img class="nv-img" id="nt-preview" alt="Ảnh xem trước" hidden>
+      <p class="sh-warn" id="nt-photo-msg" hidden></p>
+      <p class="music-note">Ảnh chọn từ máy sẽ được thu nhỏ và tải về. Bạn cần đưa file đó vào thư mục
+        <b>assets/img/</b> trên GitHub thì người nhận mới thấy. Bạn cũng có thể dán link ảnh trực tiếp.
+      </p>
       <p class="sh-warn" id="nt-err" hidden></p>
       <div class="lact">
         <button type="button" id="nt-del">Gỡ ghi chú</button>
