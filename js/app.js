@@ -1,79 +1,100 @@
-/* Application state, tabbed toolbar, creator/viewer/error modes, draft persistence, and startup. */
+/* Application state, tabbed dock, creator/viewer/preview/error modes, note progress, star unlock, and draft persistence. */
 (function (global) {
   'use strict';
 
-  var CFG = global.BQ_CONFIG;
-  var FLW = global.BQ_FLOWERS;
-  var SHARE = global.BQ_SHARE;
+  var CFG = global.XT_CONFIG;
+  var TREE = global.XT_TREE;
+  var SHARE = global.XT_SHARE;
 
   function $(id) {
     return document.getElementById(id);
   }
 
   function init() {
-    var curType = 'rose';
+    var curType = 'ball';
     var curColor = 0;
     var curTrack = 'none';
-    var curWrap = 'kraft';
-    var curRibbon = 'rose';
-    var curAccent = 'eucalyptus';
+    var curTree = 'pine';
+    var curLight = 'warm';
+    var curStarGuard = 1;
     var curMusicUrl = '';
     var localAudioBlobUrl = null;
-    var activeTab = 'flowers';
     var mode = 'creator'; /* 'creator' | 'preview' | 'viewer' | 'error' */
     var routeSeq = 0;
     var toastTimer = null;
+    var starOpened = false;
+    var lastReadCount = 0;
+    var pendingStarCelebration = false;
+    var activeNoteOrn = null;
+    var editingPassHash = '';
 
     var titleH1 = $('title-h1');
     var titleSub = $('title-sub');
     var titleBox = $('title-box');
-    var lbtn = $('lbtn');
+    var starBtn = $('star-btn');
+    var lightCue = $('light-cue');
+    var progBadge = $('prog-badge');
     var exv = $('exv');
     var dock = $('dock');
+    var snowBtn = $('snow-btn');
     var sbtn = $('sbtn');
     var mbtn = $('mbtn');
     var tbtn = $('tbtn');
     var emptyHint = $('empty-hint');
     var toastEl = $('toast');
 
+    var treeStyleListEl = $('tree-styles');
+    var lightStyleListEl = $('light-styles');
+    var sgToggle = $('sg-toggle');
     var typeListEl = $('types');
     var colorListEl = $('sw');
     var colorNameEl = $('color-name');
-    var wrapListEl = $('wraps');
-    var ribbonListEl = $('ribbons');
-    var accentListEl = $('accents');
     var musicListEl = $('tracks');
     var customMusicBox = $('custom-music-box');
     var musicUrlInput = $('music-url');
     var musicApplyBtn = $('music-apply');
     var musicFileInput = $('music-file');
-    var countBadgeEl = $('flower-count');
+    var countBadgeEl = $('orn-count');
 
-    var addBtns = [document.getElementById('add-flw'), document.getElementById('add-clr'), document.getElementById('add-act')];
-    var delBtn = $('del-flw');
-    var clrBtn = $('clr-flw');
+    var addBtns = [$('add-orn'), $('add-clr'), $('add-act')];
+    var delBtn = $('del-orn');
+    var clrBtn = $('clr-orn');
     var rstBtn = $('rst');
-    var scatBtn = $('scat');
     var shwBtn = $('shw');
+    var noteBtn = $('note-orn');
     var writeBtn = $('wrt');
     var prvBtn = $('prv');
     var shrBtn = $('shr');
 
-    var shModal = $('sh');
-    var noteBtn = $('note-flw');
     var ntModal = $('nt');
     var ntText = $('nt-text');
     var ntImg = $('nt-img');
     var ntFile = $('nt-file');
     var ntPreview = $('nt-preview');
     var ntPhotoMsg = $('nt-photo-msg');
-    var shPhotoWarn = $('sh-photo-warn');
+    var ntQq = $('nt-qq');
+    var ntPass = $('nt-pass');
+    var ntClrPass = $('nt-clr-pass');
+    var ntPassHint = $('nt-pass-hint');
     var ntErr = $('nt-err');
+
     var nvModal = $('nv');
+    var nvRarity = $('nv-rarity');
+    var nvLock = $('nv-lock');
+    var nvLockQ = $('nv-lock-q');
+    var nvLockForm = $('nv-lock-form');
+    var nvLockIn = $('nv-lock-in');
+    var nvLockErr = $('nv-lock-err');
+    var nvLockCls = $('nv-lock-cls');
+    var nvContent = $('nv-content');
+    var nvFrame = $('nv-frame');
     var nvImg = $('nv-img');
     var nvText = $('nv-text');
+
+    var shModal = $('sh');
     var shUrl = $('sh-url');
     var shWarn = $('sh-warn');
+    var shPhotoWarn = $('sh-photo-warn');
     var shHint = $('sh-hint');
     var shQrWrap = $('sh-qr-wrap');
     var shQrCanvas = $('sh-qr');
@@ -96,73 +117,188 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(function () {
         toastEl.hidden = true;
-      }, durationMs || 2400);
+      }, durationMs || 2600);
     }
 
     function updateThemeButton() {
       var explicit = document.documentElement.getAttribute('data-theme');
-      var isDark = explicit
-        ? explicit === 'dark'
-        : global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches;
-      tbtn.textContent = isDark ? '☀️' : '🌙';
-      tbtn.title = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+      var isLight = explicit === 'light';
+      tbtn.textContent = isLight ? '🌙' : '☀️';
+      tbtn.title = isLight ? 'Chuyển sang giao diện đêm' : 'Chuyển sang giao diện sáng';
       tbtn.setAttribute('aria-label', tbtn.title);
     }
 
     function initTheme() {
       try {
-        var saved = localStorage.getItem('bq_theme');
+        var saved = localStorage.getItem('xt_theme');
         if (saved === 'light' || saved === 'dark') {
           document.documentElement.setAttribute('data-theme', saved);
         }
       } catch (_) { }
       updateThemeButton();
-      if (global.matchMedia) {
-        var mq = global.matchMedia('(prefers-color-scheme: dark)');
-        if (mq.addEventListener) mq.addEventListener('change', updateThemeButton);
-      }
     }
 
     tbtn.onclick = function () {
       var explicit = document.documentElement.getAttribute('data-theme');
-      var isDark = explicit
-        ? explicit === 'dark'
-        : global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches;
-      var next = isDark ? 'light' : 'dark';
+      var next = explicit === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', next);
       try {
-        localStorage.setItem('bq_theme', next);
+        localStorage.setItem('xt_theme', next);
       } catch (_) { }
       updateThemeButton();
     };
 
-    var scene = global.BQ_SCENE.create($('c'), {
-      onIntroDone: function () {
-        if (mode !== 'error') {
-          lbtn.classList.add('show');
+    function getNeededReadCount(totalNotes) {
+      if (curStarGuard === 0 || totalNotes === 0) return 0;
+      if (totalNotes <= 10) return totalNotes;
+      return Math.ceil(totalNotes * 0.7);
+    }
+
+    function updateProgressAndStar(allowCelebrate) {
+      var isViewerLike = mode === 'viewer' || mode === 'preview';
+      var isErr = mode === 'error';
+      var waiting = scene.isWaitingForLight();
+      var prog = scene.getProgress();
+      var needed = getNeededReadCount(prog.totalNotes);
+      var prevState = scene.getStarState();
+      var nextState = 'ready';
+
+      if (isViewerLike) {
+        if (waiting) {
+          nextState = 'locked';
+        } else if (prog.readNotes >= needed) {
+          nextState = starOpened ? 'opened' : 'ready';
+        } else {
+          nextState = 'locked';
+        }
+      }
+
+      scene.setStarState(nextState);
+
+      if (starBtn) {
+        starBtn.hidden = isErr || (isViewerLike && waiting);
+        starBtn.dataset.state = nextState;
+        if (isViewerLike) {
+          if (nextState === 'locked') {
+            var left = Math.max(1, needed - prog.readNotes);
+            starBtn.setAttribute('aria-label', 'Ngôi sao đang khóa, còn ' + left + ' lời nhắn chưa đọc');
+          } else {
+            starBtn.setAttribute('aria-label', 'Ngôi sao đã sáng, chạm để mở thư Giáng sinh');
+          }
+        } else {
+          starBtn.setAttribute('aria-label', 'Ngôi sao trên đỉnh cây, chạm để viết thư');
+        }
+      }
+
+      if (progBadge) {
+        var showProg = isViewerLike && !waiting && prog.totalNotes > 0;
+        progBadge.hidden = !showProg;
+        if (showProg) {
+          progBadge.textContent = '💌 ' + prog.readNotes + '/' + prog.totalNotes;
+          if (prog.readNotes > lastReadCount) {
+            progBadge.classList.remove('bump');
+            void progBadge.offsetWidth;
+            progBadge.classList.add('bump');
+          }
+        }
+      }
+      lastReadCount = prog.readNotes;
+
+      if (lightCue) {
+        lightCue.hidden = !(isViewerLike && waiting);
+      }
+
+      if (allowCelebrate && isViewerLike && prevState === 'locked' && nextState === 'ready') {
+        if (nvModal && !nvModal.hidden) {
+          pendingStarCelebration = true;
+        } else {
+          scene.triggerCelebration();
+          showToast('🌟 Ngôi sao đã bừng sáng! Chạm vào ngôi sao trên đỉnh cây để mở thư nhé', 3800);
+        }
+      }
+
+      updateTitle();
+    }
+
+    function handleStarTap() {
+      if (mode === 'error') return;
+      if (scene.isWaitingForLight()) {
+        scene.igniteTree();
+        return;
+      }
+      if (mode === 'creator') {
+        letter.openEditorDirect();
+        return;
+      }
+
+      var prog = scene.getProgress();
+      var needed = getNeededReadCount(prog.totalNotes);
+      if (prog.readNotes < needed) {
+        var remaining = needed - prog.readNotes;
+        showToast('Còn ' + remaining + ' lời nhắn chưa đọc nữa nhé 💫', 2800);
+        return;
+      }
+
+      starOpened = true;
+      updateProgressAndStar(false);
+      if (mode === 'viewer') {
+        music.unlockFromUserAction();
+      }
+      letter.openEnvelope();
+    }
+
+    if (starBtn) {
+      starBtn.onclick = handleStarTap;
+    }
+    if (lightCue) {
+      lightCue.onclick = function () {
+        scene.igniteTree();
+      };
+    }
+
+    var scene = global.XT_SCENE.create($('c'), {
+      onStarLayout: function (pos) {
+        if (!starBtn) return;
+        var hitSize = Math.max(46, Math.round(pos.r * 2.5));
+        starBtn.style.left = Math.round(pos.x) + 'px';
+        starBtn.style.top = Math.round(pos.y) + 'px';
+        starBtn.style.width = hitSize + 'px';
+        starBtn.style.height = hitSize + 'px';
+      },
+      onIgnite: function () {
+        if (mode === 'viewer' || mode === 'preview') {
+          if (music.hasPlayableTrack() && !music.isMuted()) {
+            music.unlockFromUserAction();
+            music.play();
+          }
+          updateProgressAndStar(false);
         }
       },
-      onFlowerTap: function (fl) {
+      onIntroDone: function () {
+        updateProgressAndStar(true);
+      },
+      onStarTap: handleStarTap,
+      onOrnamentTap: function (orn) {
         if (mode !== 'viewer' && mode !== 'preview') return;
-        if (fl.note) {
-          openNoteView(fl.note);
+        if (orn.note) {
+          openNoteView(orn);
           return;
         }
-        var info = CFG.TYPE_MAP[fl.type];
-        if (info && info.meaning) {
-          var prefix = info.emoji ? info.emoji + ' ' : '🌸 ';
-          showToast(prefix + info.name + ': ' + info.meaning, 3600);
+        var info = CFG.TYPE_MAP[orn.type];
+        if (info) {
+          showToast('✨ ' + info.name + ' lung linh trên cành thông', 2200);
         }
       },
       onChange: function (info) {
         updateSceneControls(info.count, info.hasSelection);
+        updateProgressAndStar(false);
         if (info.persist && mode === 'creator') {
           saveDraft();
         }
       }
     });
 
-    var letter = global.BQ_LETTER.create({
+    var letter = global.XT_LETTER.create({
       onEnvelopeOpen: function () {
         if (mode === 'viewer') {
           music.unlockFromUserAction();
@@ -179,7 +315,7 @@
       }
     });
 
-    var music = global.BQ_MUSIC.create({
+    var music = global.XT_MUSIC.create({
       onStateChange: function (st) {
         updateMuteButton(st);
       },
@@ -188,20 +324,32 @@
       }
     });
 
+    function setPillLabel(btn, icon, label) {
+      if (!btn) return;
+      var ico = btn.querySelector('.btn-ico');
+      var txt = btn.querySelector('.btn-txt');
+      if (ico && txt) {
+        ico.textContent = icon;
+        txt.textContent = ' ' + label;
+      } else {
+        btn.textContent = icon + ' ' + label;
+      }
+    }
+
     function updateMuteButton(st) {
       var hasTrack = st.trackId !== 'none' && (st.trackId !== 'custom' || !!music.getCustomUrl());
       if (!hasTrack) {
-        mbtn.textContent = '🔇 Không nhạc';
-        mbtn.setAttribute('aria-label', 'Bó hoa chưa chọn nhạc');
-        mbtn.classList.add('muted');
+        setPillLabel(mbtn, '🔇', 'Không nhạc');
+        mbtn.setAttribute('aria-label', 'Cây thông chưa chọn nhạc');
+        mbtn.classList.add('is-off');
       } else if (st.muted) {
-        mbtn.textContent = '🔇 Đã tắt nhạc';
+        setPillLabel(mbtn, '🔇', 'Đã tắt nhạc');
         mbtn.setAttribute('aria-label', 'Bật lại nhạc');
-        mbtn.classList.add('muted');
+        mbtn.classList.add('is-off');
       } else {
-        mbtn.textContent = st.playing ? '🔊 Đang phát' : '🔈 Bật nhạc';
+        setPillLabel(mbtn, st.playing ? '🔊' : '🔈', st.playing ? 'Đang phát' : 'Bật nhạc');
         mbtn.setAttribute('aria-label', 'Tắt nhạc');
-        mbtn.classList.remove('muted');
+        mbtn.classList.remove('is-off');
       }
     }
 
@@ -209,55 +357,31 @@
       if (!music.hasPlayableTrack()) {
         if (mode === 'creator') {
           setActiveTab('music');
-          showToast('Hãy chọn bản nhạc hoặc dán link nhạc bên dưới nhé 🎵');
+          showToast('Hãy chọn bản nhạc Giáng sinh hoặc dán link nhạc bên dưới nhé 🎵');
         } else {
-          showToast('Bó hoa này không kèm nhạc nền');
+          showToast('Cây thông này không kèm nhạc nền');
         }
         return;
       }
       music.toggleMute();
     };
 
-    if (sbtn) {
-      sbtn.onclick = function () {
-        var srcCanvas = $('c');
-        var outCanvas = document.createElement('canvas');
-        outCanvas.width = srcCanvas.width;
-        outCanvas.height = srcCanvas.height;
-        var octx = outCanvas.getContext('2d');
-        var cs = getComputedStyle(document.documentElement);
-        var bg1 = cs.getPropertyValue('--bg1').trim() || '#fff5f7';
-        var bg2 = cs.getPropertyValue('--bg2').trim() || '#ffdbe6';
-        var bg3 = cs.getPropertyValue('--bg3').trim() || '#f5b9cf';
-        var ink = cs.getPropertyValue('--ink').trim() || '#6a2a42';
+    function updateSnowButton() {
+      if (!snowBtn) return;
+      var on = scene.isSnowEnabled();
+      setPillLabel(snowBtn, on ? '❄️' : '🌨️', on ? 'Tuyết' : 'Tắt tuyết');
+      snowBtn.classList.toggle('is-off', !on);
+      snowBtn.setAttribute('aria-label', on ? 'Tắt hiệu ứng tuyết rơi' : 'Bật hiệu ứng tuyết rơi');
+    }
 
-        var g = octx.createLinearGradient(0, 0, outCanvas.width * 0.2, outCanvas.height);
-        g.addColorStop(0, bg1);
-        g.addColorStop(0.55, bg2);
-        g.addColorStop(1, bg3);
-        octx.fillStyle = g;
-        octx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-        octx.drawImage(srcCanvas, 0, 0);
-
-        var dpr = Math.min(global.devicePixelRatio || 1, 2);
-        var d = letter.getData();
-        var fontSize = Math.round(Math.max(22, Math.min(38, srcCanvas.width / dpr * 0.06)) * dpr);
-        octx.save();
-        octx.fillStyle = ink;
-        octx.textAlign = 'center';
-        octx.font = '600 ' + fontSize + 'px "Dancing Script", Georgia, serif';
-        octx.fillText('Một bó hoa nhỏ, gửi riêng ' + d.to, outCanvas.width / 2, fontSize * 1.45);
-        octx.restore();
-
-        var fname = 'bo-hoa-gui-' + (d.to || 'ban').toLowerCase().replace(/[^a-z0-9]+/gi, '-') + '.png';
-        savePng(outCanvas, fname).then(function (ok) {
-          showToast(ok ? 'Đã lưu ảnh bó hoa 📸' : 'Không lưu được ảnh, thử lại nhé.');
-        });
+    if (snowBtn) {
+      snowBtn.onclick = function () {
+        scene.setSnow(!scene.isSnowEnabled());
+        updateSnowButton();
       };
     }
 
-
-    /* Save a canvas as PNG: share sheet on phones (iOS blocks plain downloads), download elsewhere. */
+    /* Save a canvas as PNG (share sheet on mobile, download on desktop). */
     function savePng(canvas, filename) {
       return new Promise(function (resolve) {
         canvas.toBlob(function (blob) {
@@ -272,7 +396,7 @@
             a.click();
             a.remove();
             var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-            if (isIOS) { global.open(url, '_blank'); }
+            if (isIOS) global.open(url, '_blank');
             setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
             done();
           };
@@ -280,7 +404,7 @@
             var file = new File([blob], filename, { type: 'image/png' });
             if (navigator.canShare && navigator.canShare({ files: [file] }) && global.matchMedia('(pointer: coarse)').matches) {
               navigator.share({ files: [file] }).then(done).catch(function (e) {
-                if (e && e.name === 'AbortError') { done(); } else { fallback(); }
+                if (e && e.name === 'AbortError') done(); else fallback();
               });
               return;
             }
@@ -290,9 +414,6 @@
       });
     }
 
-
-
-    /* Save any Blob: share sheet on phones, normal download elsewhere. */
     function saveBlob(blob, filename, mime) {
       return new Promise(function (resolve) {
         var done = function () { resolve(true); };
@@ -305,7 +426,7 @@
           a.click();
           a.remove();
           var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-          if (isIOS) { global.open(url, '_blank'); }
+          if (isIOS) global.open(url, '_blank');
           setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
           done();
         };
@@ -313,7 +434,7 @@
           var file = new File([blob], filename, { type: mime });
           if (navigator.canShare && navigator.canShare({ files: [file] }) && global.matchMedia('(pointer: coarse)').matches) {
             navigator.share({ files: [file] }).then(done).catch(function (e) {
-              if (e && e.name === 'AbortError') { done(); } else { fallback(); }
+              if (e && e.name === 'AbortError') done(); else fallback();
             });
             return;
           }
@@ -322,7 +443,45 @@
       });
     }
 
-    /* Photos picked from the device: shrunk to JPEG, named assets/img/<name>.jpg, previewed locally this session. */
+    if (sbtn) {
+      sbtn.onclick = function () {
+        var srcCanvas = $('c');
+        var outCanvas = document.createElement('canvas');
+        outCanvas.width = srcCanvas.width;
+        outCanvas.height = srcCanvas.height;
+        var octx = outCanvas.getContext('2d');
+        var cs = getComputedStyle(document.documentElement);
+        var bg1 = cs.getPropertyValue('--bg-top').trim() || '#091124';
+        var bg2 = cs.getPropertyValue('--bg-mid').trim() || '#131b35';
+        var bg3 = cs.getPropertyValue('--bg-bot').trim() || '#23162f';
+        var ink = cs.getPropertyValue('--ink').trim() || '#faf3e6';
+
+        var g = octx.createLinearGradient(0, 0, outCanvas.width * 0.2, outCanvas.height);
+        g.addColorStop(0, bg1);
+        g.addColorStop(0.55, bg2);
+        g.addColorStop(1, bg3);
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+        octx.drawImage(srcCanvas, 0, 0);
+
+        var dpr = Math.min(global.devicePixelRatio || 1, 2);
+        var d = letter.getData();
+        var fontSize = Math.round(Math.max(22, Math.min(38, (srcCanvas.width / dpr) * 0.06)) * dpr);
+        octx.save();
+        octx.fillStyle = ink;
+        octx.textAlign = 'center';
+        octx.font = '700 ' + fontSize + 'px "Dancing Script", Georgia, serif';
+        octx.fillText('Một cây thông nhỏ, gửi riêng ' + d.to, outCanvas.width / 2, fontSize * 1.45);
+        octx.restore();
+
+        var fname = 'cay-thong-gui-' + (d.to || 'ban').toLowerCase().replace(/[^a-z0-9]+/gi, '-') + '.png';
+        savePng(outCanvas, fname).then(function (ok) {
+          showToast(ok ? 'Đã lưu ảnh cây thông 📸' : 'Không lưu được ảnh, thử lại nhé.');
+        });
+      };
+    }
+
+    /* Photos picked from device: shrunk to JPEG, named assets/img/<name>.jpg, previewed locally this session. */
     var sessionImages = Object.create(null);
     var pendingPhoto = null;
     var savePhotoBtn = null;
@@ -440,32 +599,34 @@
       if (savePhotoBtn) savePhotoBtn.hidden = true;
       try {
         var blob = await shrinkPhoto(file);
-        var name = 'hoa-' + Date.now().toString(36) + '.jpg';
+        var name = 'noel-' + Date.now().toString(36) + '.jpg';
         var path = 'assets/img/' + name;
         sessionImages[path] = URL.createObjectURL(blob);
         pendingPhoto = { blob: blob, name: name };
         ntImg.value = path;
         updateNotePreview();
         ntPhotoMsg.textContent = 'Đã thu nhỏ ảnh còn khoảng ' + Math.max(1, Math.round(blob.size / 1024)) +
-          ' KB. Bấm nút bên dưới để lưu file "' + name + '" về máy, rồi tải nó vào thư mục assets/img/ trên GitHub — nếu không người nhận sẽ không thấy ảnh.';
+          ' KB. Bấm nút bên dưới để lưu file "' + name + '" về máy, rồi tải nó vào thư mục assets/img/ trên GitHub để người nhận xem được.';
         if (savePhotoBtn) savePhotoBtn.hidden = false;
       } catch (_) {
         ntPhotoMsg.textContent = 'Không đọc được ảnh này. Hãy thử ảnh .jpg hoặc .png khác nhé.';
       }
     }
 
-    /* ---- Flower notes: popup for viewers, editor for the creator ---- */
-    function openNoteView(note) {
-      if (!nvModal) return;
+    /* ---- Ornament notes: polaroid viewer (with optional secret lock) & creator editor ---- */
+    function revealNoteContent(orn) {
+      var note = orn.note;
+      if (nvLock) nvLock.hidden = true;
+      if (nvContent) nvContent.hidden = false;
       nvText.textContent = note.t || '';
       nvText.hidden = !note.t;
-      nvImg.hidden = true;
+      if (nvFrame) nvFrame.hidden = true;
       nvImg.onload = function () {
-        nvImg.hidden = false;
+        if (nvFrame) nvFrame.hidden = false;
       };
       nvImg.onerror = function () {
-        nvImg.hidden = true;
-        if (!note.t) nvText.textContent = 'Không tải được ảnh 🌸';
+        if (nvFrame) nvFrame.hidden = true;
+        if (!note.t) nvText.textContent = 'Không tải được ảnh kỷ niệm 🎄';
         nvText.hidden = false;
       };
       if (note.i && SHARE.isValidImageSrc(note.i)) {
@@ -473,33 +634,112 @@
       } else {
         nvImg.removeAttribute('src');
       }
-      nvModal.hidden = false;
+
+      if (scene.markRead(orn)) {
+        updateProgressAndStar(true);
+      }
+    }
+
+    function openNoteView(orn) {
+      if (!nvModal || !orn || !orn.note) return;
+      activeNoteOrn = orn;
+      var note = orn.note;
+
+      if (nvRarity) {
+        if (note.qh) nvRarity.textContent = '🔒 Quả bí mật';
+        else if (note.i) nvRarity.textContent = '📷 Kỷ niệm đặc biệt';
+        else nvRarity.textContent = '💌 Lời nhắn nhỏ';
+      }
+
+      if (note.qh && !orn.noteUnlocked) {
+        if (nvLock) nvLock.hidden = false;
+        if (nvContent) nvContent.hidden = true;
+        if (nvLockQ) nvLockQ.textContent = note.qq || 'Nhập câu trả lời bí mật để mở món đồ này';
+        if (nvLockIn) nvLockIn.value = '';
+        if (nvLockErr) nvLockErr.textContent = '';
+        nvModal.classList.remove('shake');
+        nvModal.hidden = false;
+        if (nvLockIn) nvLockIn.focus();
+      } else {
+        revealNoteContent(orn);
+        nvModal.hidden = false;
+      }
     }
 
     function closeNoteView() {
       if (nvModal) nvModal.hidden = true;
       if (nvImg) nvImg.removeAttribute('src');
+      activeNoteOrn = null;
+      if (pendingStarCelebration) {
+        pendingStarCelebration = false;
+        scene.triggerCelebration();
+        showToast('🌟 Ngôi sao đã bừng sáng! Chạm vào ngôi sao trên đỉnh cây để mở thư nhé', 3800);
+      }
     }
 
     function closeNoteEditor() {
       if (ntModal) ntModal.hidden = true;
     }
 
+    if (nvLockForm) {
+      nvLockForm.onsubmit = async function (e) {
+        e.preventDefault();
+        if (!activeNoteOrn || !activeNoteOrn.note || !activeNoteOrn.note.qh) return;
+        var h = await SHARE.hashPassphrase(nvLockIn ? nvLockIn.value : '');
+        if (h && h === activeNoteOrn.note.qh) {
+          activeNoteOrn.noteUnlocked = true;
+          revealNoteContent(activeNoteOrn);
+        } else {
+          if (nvLockErr) nvLockErr.textContent = 'Chưa đúng rồi, thử lại nhé ❄️';
+          var box = nvModal.querySelector('.nv-box');
+          if (box) {
+            box.classList.remove('shake');
+            void box.offsetWidth;
+            box.classList.add('shake');
+          }
+          if (nvLockIn) nvLockIn.select();
+        }
+      };
+    }
+
+    if (nvLockCls) {
+      nvLockCls.onclick = closeNoteView;
+    }
+
     if (noteBtn && ntModal) {
       noteBtn.onclick = function () {
         if (!scene.hasSelection()) {
-          showToast('Hãy chạm vào một bông hoa để chọn trước nhé 🌸');
+          showToast('Hãy chạm vào một món đồ trên cây để chọn trước nhé 🎁');
           return;
         }
         var cur = scene.getSelectedNote() || {};
         ntText.value = cur.t || '';
         ntImg.value = cur.i || '';
+        editingPassHash = cur.qh || '';
+        if (ntQq) ntQq.value = cur.qq || '';
+        if (ntPass) ntPass.value = '';
+        if (ntClrPass) ntClrPass.hidden = !editingPassHash;
+        if (ntPassHint) {
+          ntPassHint.textContent = editingPassHash
+            ? 'Món đồ này đang có mật khẩu (nhập mới để đổi hoặc bấm Xóa khóa).'
+            : 'Để trống nếu muốn mở tự do.';
+        }
         ntErr.hidden = true;
         resetPhotoUi();
         updateNotePreview();
         ntModal.hidden = false;
         ntText.focus();
       };
+
+      if (ntClrPass) {
+        ntClrPass.onclick = function () {
+          editingPassHash = '';
+          if (ntQq) ntQq.value = '';
+          if (ntPass) ntPass.value = '';
+          ntClrPass.hidden = true;
+          if (ntPassHint) ntPassHint.textContent = 'Đã gỡ khóa bí mật — bấm Lưu để áp dụng.';
+        };
+      }
 
       if (ntFile) {
         ntFile.onchange = function () {
@@ -517,19 +757,39 @@
       $('nt-del').onclick = function () {
         scene.setSelectedNote(null);
         closeNoteEditor();
-        showToast('Đã gỡ ghi chú khỏi bông hoa');
+        showToast('Đã gỡ lời nhắn khỏi món đồ');
       };
-      $('nt-save').onclick = function () {
+      $('nt-save').onclick = async function () {
         var imgVal = ntImg.value.trim();
         if (imgVal && !SHARE.isValidImageSrc(imgVal)) {
           ntErr.textContent = 'Link ảnh chưa hợp lệ. Dùng link https://... kết thúc bằng .jpg/.png/.webp hoặc đường dẫn như assets/img/anh1.jpg nhé.';
           ntErr.hidden = false;
           return;
         }
-        var note = SHARE.sanitizeNote({ t: ntText.value, i: imgVal });
+        var cur = scene.getSelectedNote();
+        var hadImg = !!(cur && cur.i);
+        if (imgVal && !hadImg && scene.getPhotoNoteCount() >= CFG.LIMITS.MAX_PHOTO_NOTES) {
+          ntErr.textContent = 'Mỗi cây chỉ gắn tối đa ' + CFG.LIMITS.MAX_PHOTO_NOTES + ' ghi chú có ảnh thôi nhé.';
+          ntErr.hidden = false;
+          return;
+        }
+
+        var nextHash = editingPassHash;
+        var rawPass = ntPass ? ntPass.value : '';
+        if (rawPass.trim()) {
+          nextHash = await SHARE.hashPassphrase(rawPass);
+        }
+        var qqVal = ntQq ? ntQq.value.trim() : '';
+
+        var note = SHARE.sanitizeNote({
+          t: ntText.value,
+          i: imgVal,
+          qq: nextHash ? qqVal : '',
+          qh: nextHash
+        });
         scene.setSelectedNote(note);
         closeNoteEditor();
-        showToast(note ? 'Đã lưu ghi chú — bông hoa có chấm ♥ nhỏ 💗' : 'Đã gỡ ghi chú khỏi bông hoa');
+        showToast(note ? 'Đã lưu lời nhắn lên món đồ ✨' : 'Đã gỡ lời nhắn khỏi món đồ');
       };
       ntModal.addEventListener('click', function (e) {
         if (e.target === ntModal) closeNoteEditor();
@@ -545,18 +805,27 @@
 
     function updateTitle() {
       var d = letter.getData();
-      titleH1.textContent = 'Một bó hoa nhỏ, gửi riêng ' + d.to;
+      titleH1.textContent = 'Một cây thông nhỏ, gửi riêng ' + d.to;
       if (mode === 'viewer' || mode === 'preview') {
-        titleSub.textContent = 'chạm vào hoa · mở thư để đọc lời chúc';
+        if (scene.isWaitingForLight()) {
+          titleSub.textContent = 'chạm vào cây thông để thắp sáng đêm Giáng sinh';
+        } else {
+          var st = scene.getStarState();
+          if (st === 'locked') {
+            titleSub.textContent = 'chạm các món đồ phát sáng để đọc lời nhắn · mở khóa ngôi sao';
+          } else {
+            titleSub.textContent = 'ngôi sao đã sáng · chạm vào ngôi sao trên đỉnh cây để mở thư 🌟';
+          }
+        }
       } else {
-        titleSub.textContent = 'chạm để chọn hoa · kéo để sắp xếp · tùy chỉnh bên dưới';
+        titleSub.textContent = 'chạm để chọn đồ · kéo vào điểm sáng · chạm ngôi sao để viết thư';
       }
     }
 
     function updateSceneControls(count, hasSelection) {
       var isEmpty = count === 0;
-      var atMax = count >= CFG.LIMITS.MAX_FLOWERS;
-      countBadgeEl.textContent = count + '/' + CFG.LIMITS.MAX_FLOWERS;
+      var atMax = count >= CFG.LIMITS.MAX_ORNAMENTS;
+      countBadgeEl.textContent = count + '/' + CFG.LIMITS.MAX_ORNAMENTS;
       emptyHint.hidden = !(mode === 'creator' && isEmpty);
 
       addBtns.forEach(function (btn) {
@@ -566,12 +835,10 @@
       if (noteBtn) noteBtn.disabled = !hasSelection;
       clrBtn.disabled = isEmpty;
       rstBtn.disabled = isEmpty;
-      scatBtn.disabled = isEmpty;
       shrBtn.disabled = isEmpty;
     }
 
     function setActiveTab(tab) {
-      activeTab = tab;
       tabButtons.forEach(function (b) {
         var on = b.dataset.tab === tab;
         b.classList.toggle('on', on);
@@ -580,6 +847,9 @@
       tabPanels.forEach(function (p) {
         p.hidden = p.dataset.panel !== tab;
       });
+      if (scene && scene.relayout) {
+        scene.relayout();
+      }
     }
 
     tabButtons.forEach(function (b) {
@@ -588,32 +858,78 @@
       };
     });
 
-    function renderFlowerPicker() {
+    function renderTreeAndLightPickers() {
+      if (treeStyleListEl) {
+        treeStyleListEl.textContent = '';
+        CFG.TREES.forEach(function (tr) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mchip';
+          btn.dataset.tr = tr.id;
+          btn.setAttribute('aria-label', tr.name);
+          var ico = document.createElement('span');
+          ico.textContent = tr.icon;
+          var lbl = document.createElement('span');
+          lbl.textContent = tr.name;
+          btn.appendChild(ico);
+          btn.appendChild(lbl);
+          btn.onclick = function () {
+            curTree = tr.id;
+            scene.setStyle({ tree: curTree });
+            markPickers();
+            saveDraft();
+          };
+          treeStyleListEl.appendChild(btn);
+        });
+      }
+
+      if (lightStyleListEl) {
+        lightStyleListEl.textContent = '';
+        CFG.LIGHTS.forEach(function (lt) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mchip';
+          btn.dataset.lt = lt.id;
+          btn.setAttribute('aria-label', lt.name);
+          var ico = document.createElement('span');
+          ico.textContent = lt.icon;
+          var lbl = document.createElement('span');
+          lbl.textContent = lt.name;
+          btn.appendChild(ico);
+          btn.appendChild(lbl);
+          btn.onclick = function () {
+            curLight = lt.id;
+            scene.setStyle({ light: curLight });
+            markPickers();
+            saveDraft();
+          };
+          lightStyleListEl.appendChild(btn);
+        });
+      }
+    }
+
+    function renderOrnamentPicker() {
       typeListEl.textContent = '';
-      CFG.TYPES.forEach(function (t) {
+      CFG.ORNAMENTS.forEach(function (o) {
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'chip';
-        btn.title = t.name;
-        btn.setAttribute('aria-label', t.name);
-        btn.dataset.k = t.id;
+        btn.title = o.name;
+        btn.setAttribute('aria-label', o.name);
+        btn.dataset.k = o.id;
 
         var iconWrap = document.createElement('span');
         iconWrap.className = 'chip-ico';
-        if (t.emoji) {
-          iconWrap.textContent = t.emoji;
-        } else {
-          iconWrap.appendChild(FLW.createIconCanvas(t.id, curColor));
-        }
+        iconWrap.appendChild(TREE.createIconCanvas(o.id, curColor));
 
         var label = document.createElement('span');
         label.className = 'chip-lbl';
-        label.textContent = t.name;
+        label.textContent = o.name;
 
         btn.appendChild(iconWrap);
         btn.appendChild(label);
         btn.onclick = function () {
-          curType = t.id;
+          curType = o.id;
           markPickers();
         };
         typeListEl.appendChild(btn);
@@ -631,84 +947,11 @@
         b.style.background = 'linear-gradient(135deg,' + p[0] + ',' + p[1] + ')';
         b.onclick = function () {
           curColor = i;
-          renderFlowerPicker();
+          renderOrnamentPicker();
           markPickers();
         };
         colorListEl.appendChild(b);
       });
-    }
-
-    function renderDecorPickers() {
-      if (wrapListEl) {
-        wrapListEl.textContent = '';
-        CFG.WRAPS.forEach(function (w) {
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'sw';
-          b.title = w.name;
-          b.setAttribute('aria-label', 'Giấy gói ' + w.name);
-          b.dataset.w = w.id;
-          b.style.background = 'linear-gradient(135deg,' + w.c1 + ',' + w.c2 + ')';
-          var swUrl = global.BQ_FLOWERS && global.BQ_FLOWERS.wrapSwatchURL ? global.BQ_FLOWERS.wrapSwatchURL(w) : '';
-          if (swUrl) {
-            b.style.backgroundImage = 'url(' + swUrl + ')';
-            b.style.backgroundSize = 'cover';
-            b.style.backgroundPosition = 'center';
-          }
-          b.onclick = function () {
-            curWrap = w.id;
-            showToast('Giấy gói: ' + w.name, 1400);
-            scene.setStyle({ wrap: curWrap });
-            markPickers();
-            saveDraft();
-          };
-          wrapListEl.appendChild(b);
-        });
-      }
-
-      if (ribbonListEl) {
-        ribbonListEl.textContent = '';
-        CFG.RIBBONS.forEach(function (r) {
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'sw';
-          b.title = r.name;
-          b.setAttribute('aria-label', 'Nơ ' + r.name);
-          b.dataset.r = r.id;
-          b.style.background = 'linear-gradient(135deg,' + r.band + ',' + r.knot + ')';
-          b.onclick = function () {
-            curRibbon = r.id;
-            scene.setStyle({ ribbon: curRibbon });
-            markPickers();
-            saveDraft();
-          };
-          ribbonListEl.appendChild(b);
-        });
-      }
-
-      if (accentListEl) {
-        accentListEl.textContent = '';
-        CFG.ACCENTS.forEach(function (a) {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'mchip';
-          btn.dataset.a = a.id;
-          btn.setAttribute('aria-label', a.name);
-          var ico = document.createElement('span');
-          ico.textContent = a.icon;
-          var lbl = document.createElement('span');
-          lbl.textContent = a.name;
-          btn.appendChild(ico);
-          btn.appendChild(lbl);
-          btn.onclick = function () {
-            curAccent = a.id;
-            scene.setStyle({ accent: curAccent });
-            markPickers();
-            saveDraft();
-          };
-          accentListEl.appendChild(btn);
-        });
-      }
     }
 
     function renderMusicPicker() {
@@ -768,9 +1011,7 @@
       showToast('Đang thử phát nhạc từ link của bạn 🎵');
     }
 
-    if (musicApplyBtn) {
-      musicApplyBtn.onclick = applyCustomMusicUrl;
-    }
+    if (musicApplyBtn) musicApplyBtn.onclick = applyCustomMusicUrl;
     if (musicUrlInput) {
       musicUrlInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -795,7 +1036,26 @@
       });
     }
 
+    if (sgToggle) {
+      sgToggle.onchange = function () {
+        curStarGuard = sgToggle.checked ? 1 : 0;
+        updateProgressAndStar(false);
+        saveDraft();
+      };
+    }
+
     function markPickers() {
+      if (treeStyleListEl) {
+        Array.prototype.forEach.call(treeStyleListEl.children, function (b) {
+          b.classList.toggle('on', b.dataset.tr === curTree);
+        });
+      }
+      if (lightStyleListEl) {
+        Array.prototype.forEach.call(lightStyleListEl.children, function (b) {
+          b.classList.toggle('on', b.dataset.lt === curLight);
+        });
+      }
+      if (sgToggle) sgToggle.checked = curStarGuard === 1;
       Array.prototype.forEach.call(typeListEl.children, function (b) {
         b.classList.toggle('on', b.dataset.k === curType);
       });
@@ -803,21 +1063,6 @@
         b.classList.toggle('on', i === curColor);
       });
       colorNameEl.textContent = CFG.PAL_NAMES[curColor] || '';
-      if (wrapListEl) {
-        Array.prototype.forEach.call(wrapListEl.children, function (b) {
-          b.classList.toggle('on', b.dataset.w === curWrap);
-        });
-      }
-      if (ribbonListEl) {
-        Array.prototype.forEach.call(ribbonListEl.children, function (b) {
-          b.classList.toggle('on', b.dataset.r === curRibbon);
-        });
-      }
-      if (accentListEl) {
-        Array.prototype.forEach.call(accentListEl.children, function (b) {
-          b.classList.toggle('on', b.dataset.a === curAccent);
-        });
-      }
       Array.prototype.forEach.call(musicListEl.children, function (b) {
         b.classList.toggle('on', b.dataset.m === curTrack);
       });
@@ -825,6 +1070,19 @@
         customMusicBox.hidden = curTrack !== 'custom';
       }
     }
+
+    /* Enable horizontal mouse-wheel scrolling on horizontal picker strips. */
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.tabs, .chips-scroll, .sw-wrap, .decor-row'),
+      function (el) {
+        el.addEventListener('wheel', function (e) {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) {
+            el.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        }, { passive: false });
+      }
+    );
 
     function buildPayload(forShare) {
       var l = letter.getData();
@@ -835,15 +1093,15 @@
         urlToSave = '';
       }
       var p = {
-        v: 2,
+        v: 3,
         to: l.to,
         from: l.from,
         msg: l.msg,
         m: trackToSave,
-        w: curWrap,
-        r: curRibbon,
-        a: curAccent,
-        f: scene.exportFlowers()
+        tr: curTree,
+        lt: curLight,
+        sg: curStarGuard,
+        o: scene.exportOrnaments()
       };
       if (trackToSave === 'custom' && urlToSave) {
         p.mu = urlToSave;
@@ -858,7 +1116,7 @@
     function saveDraft() {
       if (mode !== 'creator') return;
       try {
-        localStorage.setItem(CFG.STORAGE_KEY, JSON.stringify(buildPayload()));
+        localStorage.setItem(CFG.STORAGE_KEY, JSON.stringify(buildPayload(false)));
       } catch (_) { }
     }
 
@@ -866,30 +1124,9 @@
       try {
         var raw = localStorage.getItem(CFG.STORAGE_KEY);
         if (raw) {
-          var parsed = JSON.parse(raw);
-          var valid = SHARE.validatePayload(parsed, true);
-          return valid;
+          return SHARE.validatePayload(JSON.parse(raw), true);
         }
       } catch (_) { }
-
-      /* Migrate legacy letter-only draft if present. */
-      try {
-        var legacyRaw = localStorage.getItem(CFG.LEGACY_STORAGE_KEY);
-        if (legacyRaw) {
-          var legacy = JSON.parse(legacyRaw);
-          if (legacy && typeof legacy === 'object') {
-            return {
-              v: 2,
-              to: typeof legacy.to === 'string' ? legacy.to : CFG.DEFAULT_LETTER.to,
-              from: typeof legacy.from === 'string' ? legacy.from : CFG.DEFAULT_LETTER.from,
-              msg: typeof legacy.msg === 'string' ? legacy.msg : CFG.DEFAULT_LETTER.msg,
-              m: 'none',
-              f: null
-            };
-          }
-        }
-      } catch (_) { }
-
       return null;
     }
 
@@ -909,71 +1146,70 @@
       scene.setView(isViewerLike);
       letter.setView(isViewerLike);
 
-      if (isErr) {
-        lbtn.classList.remove('show');
-        lbtn.hidden = true;
-      } else {
-        lbtn.hidden = false;
-        lbtn.classList.toggle('show', scene.isIntroDone());
-      }
-
-      updateTitle();
       updateSceneControls(scene.getCount(), scene.hasSelection());
+      updateProgressAndStar(false);
     }
 
-    function handleAddFlower() {
-      if (scene.getCount() >= CFG.LIMITS.MAX_FLOWERS) {
-        showToast('Bó hoa đã đạt tối đa ' + CFG.LIMITS.MAX_FLOWERS + ' bông 🌸');
-        return;
+    function handleAddOrnament() {
+      var res = scene.addOrnament(curType, curColor);
+      if (!res.ok) {
+        if (res.reason === 'max') {
+          showToast('Cây đã đạt tối đa ' + CFG.LIMITS.MAX_ORNAMENTS + ' món đồ trang trí 🎄');
+        } else if (res.reason === 'base_full') {
+          showToast('Gốc cây chỉ đặt được tối đa ' + CFG.BASE_SLOTS.length + ' hộp quà 🎁');
+        } else if (res.reason === 'canopy_full') {
+          showToast('Các vị trí trên tán cây đã kín rồi ✨');
+        }
       }
-      scene.addFlower(curType, curColor);
     }
 
     addBtns.forEach(function (btn) {
-      if (btn) btn.onclick = handleAddFlower;
+      if (btn) btn.onclick = handleAddOrnament;
     });
 
     delBtn.onclick = function () {
       if (!scene.removeSelected()) {
-        showToast('Hãy chạm vào một bông hoa để chọn trước khi xóa');
+        showToast('Hãy chạm vào một món đồ trên cây để chọn trước khi xóa');
       }
     };
 
     clrBtn.onclick = function () {
       scene.clearAll();
-      showToast('Đã xóa hết hoa — bạn có thể tự kết bó hoa mới 🌸');
+      showToast('Đã dọn trống cây thông — bạn có thể tự trang trí lại từ đầu 🎄');
     };
 
     rstBtn.onclick = function () {
       scene.rearrange();
     };
-    scatBtn.onclick = function () {
-      scene.scatter();
-    };
     shwBtn.onclick = function () {
-      scene.shower();
+      scene.snowShower();
     };
     writeBtn.onclick = function () {
       letter.openEditorDirect();
     };
-    lbtn.onclick = function () {
-      if (mode === 'viewer') {
-        music.unlockFromUserAction();
-      }
-      letter.openEnvelope();
-    };
 
     prvBtn.onclick = function () {
       letter.close();
+      closeNoteView();
+      closeNoteEditor();
+      starOpened = false;
+      pendingStarCelebration = false;
+      lastReadCount = 0;
+      scene.resetReadProgress();
+      scene.loadOrnaments(scene.exportOrnaments(), true);
       setMode('preview');
     };
+
     exv.onclick = function () {
+      starOpened = false;
+      pendingStarCelebration = false;
+      scene.loadOrnaments(scene.exportOrnaments(), false);
       setMode('creator');
     };
 
     shrBtn.onclick = async function () {
       if (scene.getCount() === 0) {
-        showToast('Hãy thêm ít nhất 1 bông hoa trước khi chia sẻ nhé 🌸');
+        showToast('Hãy treo ít nhất 1 món đồ lên cây trước khi chia sẻ nhé 🎄');
         return;
       }
       if (curTrack === 'custom' && !SHARE.isValidExternalAudioUrl(curMusicUrl)) {
@@ -987,12 +1223,12 @@
         shWarn.hidden = url.length <= 2000;
         if (shPhotoWarn) {
           var repoImgs = [];
-          scene.exportFlowers().forEach(function (r) {
-            var n = r[8];
+          scene.exportOrnaments().forEach(function (r) {
+            var n = r[4];
             if (n && n.i && !/^https?:\/\//i.test(n.i) && repoImgs.indexOf(n.i) === -1) repoImgs.push(n.i);
           });
           if (repoImgs.length) {
-            shPhotoWarn.textContent = 'Bó hoa có ' + repoImgs.length + ' ảnh lấy từ trang của bạn (' + repoImgs.join(', ') +
+            shPhotoWarn.textContent = 'Cây thông có ' + repoImgs.length + ' ảnh lấy từ thư mục trang của bạn (' + repoImgs.join(', ') +
               '). Hãy chắc chắn các file này đã được tải lên GitHub, nếu chưa người nhận sẽ không thấy ảnh.';
             shPhotoWarn.hidden = false;
           } else {
@@ -1001,7 +1237,7 @@
         }
         shNativeBtn.hidden = typeof navigator.share !== 'function';
         if (global.BQ_QR && shQrCanvas && shQrWrap && shQrErr) {
-          var qrOk = global.BQ_QR.renderToCanvas(shQrCanvas, url, { size: 220 });
+          var qrOk = global.BQ_QR.renderToCanvas(shQrCanvas, url, { size: 220, fg: '#131b35', bg: '#ffffff' });
           shQrWrap.hidden = !qrOk;
           shQrErr.hidden = qrOk;
         }
@@ -1013,7 +1249,7 @@
 
     if (shQrDlBtn && shQrCanvas) {
       shQrDlBtn.onclick = function () {
-        savePng(shQrCanvas, 'ma-qr-bo-hoa.png');
+        savePng(shQrCanvas, 'ma-qr-cay-thong.png');
       };
     }
 
@@ -1049,8 +1285,8 @@
       try {
         var l = letter.getData();
         await navigator.share({
-          title: 'Một bó hoa nhỏ, gửi riêng ' + l.to,
-          text: 'Mình gửi bạn một bó hoa nhỏ kèm lời nhắn 💐',
+          title: 'Một cây thông nhỏ, gửi riêng ' + l.to,
+          text: 'Mình gửi bạn một cây thông Giáng sinh kèm lời nhắn và bản nhạc riêng 🎄',
           url: shUrl.value
         });
       } catch (e) {
@@ -1080,6 +1316,9 @@
       closeNoteView();
       closeNoteEditor();
       letter.close();
+      starOpened = false;
+      pendingStarCelebration = false;
+      lastReadCount = 0;
 
       var parsedHash = SHARE.parseHash(global.location.hash);
       if (parsedHash.hasData) {
@@ -1088,10 +1327,10 @@
           if (seq !== routeSeq) return;
 
           letter.setData(payload);
-          curWrap = payload.w || 'kraft';
-          curRibbon = payload.r || 'rose';
-          curAccent = payload.a || 'none';
-          scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
+          curTree = payload.tr || 'pine';
+          curLight = payload.lt || 'warm';
+          curStarGuard = payload.sg === 0 ? 0 : 1;
+          scene.setStyle({ tree: curTree, light: curLight });
 
           curTrack = payload.m;
           curMusicUrl = payload.mu || '';
@@ -1099,7 +1338,8 @@
           music.setMuted(false);
           music.setCustomUrl(curMusicUrl, false);
           music.setTrack(curTrack, false);
-          scene.loadFlowers(payload.f, false);
+
+          scene.loadOrnaments(payload.o, true);
           setMode('viewer');
           if (music.hasPlayableTrack()) {
             music.armFirstTapAutoplay();
@@ -1107,7 +1347,7 @@
         } catch (_) {
           if (seq !== routeSeq) return;
           music.stop();
-          errMsg.textContent = 'Liên kết bó hoa này bị hỏng, thiếu ký tự hoặc không đúng định dạng. Bạn hãy kiểm tra lại toàn bộ đường dẫn hoặc tự tạo một bó hoa mới nhé.';
+          errMsg.textContent = 'Liên kết cây thông này bị hỏng, thiếu ký tự hoặc thuộc phiên bản cũ không còn hỗ trợ. Bạn hãy kiểm tra lại toàn bộ đường dẫn hoặc tự trang trí một cây thông mới nhé.';
           setMode('error');
         }
         return;
@@ -1117,45 +1357,46 @@
       var draft = loadDraftFromStorage();
       if (draft) {
         letter.setData(draft);
-        curWrap = draft.w || 'kraft';
-        curRibbon = draft.r || 'rose';
-        curAccent = draft.a || 'eucalyptus';
-        scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
+        curTree = draft.tr || 'pine';
+        curLight = draft.lt || 'warm';
+        curStarGuard = draft.sg === 0 ? 0 : 1;
+        scene.setStyle({ tree: curTree, light: curLight });
 
         curTrack = draft.m || 'none';
         curMusicUrl = draft.mu || '';
         if (musicUrlInput) musicUrlInput.value = curMusicUrl;
         music.setCustomUrl(curMusicUrl, false);
         music.setTrack(curTrack, false);
-        if (Array.isArray(draft.f)) {
-          scene.loadFlowers(draft.f, false);
+        if (Array.isArray(draft.o)) {
+          scene.loadOrnaments(draft.o, false);
         } else {
-          scene.loadDefaults();
+          scene.loadDefaults(false);
         }
       } else {
         letter.setData(CFG.DEFAULT_LETTER);
-        curWrap = 'kraft';
-        curRibbon = 'rose';
-        curAccent = 'eucalyptus';
-        scene.setStyle({ wrap: curWrap, ribbon: curRibbon, accent: curAccent });
+        curTree = 'pine';
+        curLight = 'warm';
+        curStarGuard = 1;
+        scene.setStyle({ tree: curTree, light: curLight });
         curTrack = 'none';
         curMusicUrl = '';
         if (musicUrlInput) musicUrlInput.value = '';
         music.setCustomUrl('', false);
         music.setTrack('none', false);
-        scene.loadDefaults();
+        scene.loadDefaults(false);
       }
       markPickers();
       setMode('creator');
     }
 
     initTheme();
+    updateSnowButton();
+    renderTreeAndLightPickers();
     renderColorPicker();
-    renderFlowerPicker();
-    renderDecorPickers();
+    renderOrnamentPicker();
     renderMusicPicker();
     markPickers();
-    setActiveTab('flowers');
+    setActiveTab('tree');
 
     global.addEventListener('hashchange', applyRoute);
     applyRoute();

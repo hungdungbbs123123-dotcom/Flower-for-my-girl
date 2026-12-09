@@ -1,69 +1,73 @@
-/* Procedural Web Audio API music synthesizer + optional audio file playback, loop, mute, and visibility handling. */
+/* Procedural Web Audio API Christmas music synthesizer + external audio playback, loop, mute, and visibility handling. */
 (function (global) {
   'use strict';
 
-  var CFG = global.BQ_CONFIG;
+  var CFG = global.XT_CONFIG;
 
   function midiToFreq(midi) {
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  /* Original looping patterns (notes in MIDI numbers, step duration in seconds). */
+  /* Public-domain Christmas melodies arranged for music-box / bell synthesis (MIDI note chords, step in seconds). */
   var PATTERNS = {
-    piano: {
-      step: 0.36,
-      wave: 'triangle',
-      cutoff: 1350,
-      decay: 1.5,
-      gain: 0.16,
-      echo: 0.24,
-      notes: [
-        [53, 65], [60], [64], [69], [60], [64],
-        [50, 62], [57], [62], [65], [57], [69],
-        [46, 58], [53], [60], [65], [53], [62],
-        [48, 60], [55], [60], [64], [67], [64]
-      ]
-    },
-    musicbox: {
-      step: 0.3,
-      wave: 'sine',
-      cutoff: 3200,
-      decay: 1.35,
-      gain: 0.14,
-      echo: 0.28,
-      notes: [
-        [72, 60], [76], [79], [72], [76], [79],
-        [71, 55], [74], [79], [71], [74], [79],
-        [69, 57], [72], [76], [69], [72], [76],
-        [65, 53], [69], [72], [67], [71], [74]
-      ]
-    },
-    acoustic: {
+    xmas_jingle: {
       step: 0.28,
       wave: 'triangle',
-      cutoff: 1100,
-      decay: 1.15,
-      gain: 0.17,
-      echo: 0.15,
+      cutoff: 2600,
+      decay: 1.25,
+      gain: 0.14,
+      echo: 0.24,
+      shimmer: true,
       notes: [
-        [43], [50], [55], [59], [62], [59],
-        [42], [50], [54], [57], [62], [57],
-        [40], [47], [52], [55], [59], [55],
-        [48], [55], [60], [62], [64], [62]
+        [64, 48], [64], [64], [55], [64, 48], [64], [64], [55],
+        [64, 48], [67], [60], [62], [64, 48], [55], [60], [64],
+        [65, 53], [65], [65], [65], [65, 53], [64], [64], [64],
+        [64, 55], [62], [62], [64], [62, 55], [59], [67], [55]
       ]
     },
-    night: {
-      step: 0.54,
+    xmas_silent: {
+      step: 0.44,
       wave: 'sine',
-      cutoff: 1200,
-      decay: 2.3,
-      gain: 0.13,
-      echo: 0.35,
+      cutoff: 2000,
+      decay: 1.9,
+      gain: 0.15,
+      echo: 0.30,
+      shimmer: true,
       notes: [
-        [51, 63], [58], [67], [70],
-        [48, 60], [55], [63], [67],
-        [44, 56], [51], [60], [63],
-        [46, 58], [53], [62], [65]
+        [67, 48], [69], [67], [64, 55], [60], [55],
+        [67, 48], [69], [67], [64, 55], [60], [55],
+        [74, 55], [74], [71, 59], [67], [72, 48], [72], [67, 55], [64],
+        [69, 53], [69], [72], [71], [69], [67, 48], [69], [67], [64, 55], [60]
+      ]
+    },
+    xmas_wish: {
+      step: 0.30,
+      wave: 'triangle',
+      cutoff: 2400,
+      decay: 1.3,
+      gain: 0.14,
+      echo: 0.22,
+      shimmer: true,
+      notes: [
+        [62, 50], [67, 55], [67], [69], [67], [66], [64, 52], [64],
+        [64], [69, 57], [69], [71], [69], [67], [66, 54], [62],
+        [62], [71, 55], [71], [72], [71], [69], [67, 48], [64],
+        [62, 50], [62], [64, 57], [69], [66], [67, 55], [62], [55]
+      ]
+    },
+    xmas_bells: {
+      step: 0.34,
+      wave: 'sine',
+      cutoff: 3200,
+      decay: 1.55,
+      gain: 0.13,
+      echo: 0.32,
+      shimmer: true,
+      notes: [
+        [76, 60], [74, 59], [72, 57], [71, 55], [72, 57], [74, 59], [76, 60], [79, 64],
+        [77, 53], [76, 52], [74, 50], [72, 48], [74, 55], [76, 59], [72, 60], [67],
+        [79, 60], [76, 64], [74, 62], [72, 60], [74, 59], [76, 60], [79, 64], [84, 67],
+        [83, 62], [79, 59], [76, 60], [74, 55], [72, 48], [67], [64], [60]
       ]
     }
   };
@@ -72,6 +76,8 @@
     var cb = callbacks || {};
     var trackId = 'none';
     var customUrl = '';
+    var clipStart = 0;
+    var clipEnd = 0;
     var muted = false;
     var playing = false;
     var pausedByVisibility = false;
@@ -94,7 +100,10 @@
 
     function getActiveSrc() {
       var tr = getTrack(trackId);
-      if (tr.id === 'custom') return customUrl || null;
+      if (tr.id === 'custom') {
+        if (!customUrl) return null;
+        return cb.resolveSrc ? cb.resolveSrc(customUrl) : customUrl;
+      }
       return tr.src || null;
     }
 
@@ -141,7 +150,7 @@
       osc.frequency.setValueAtTime(midiToFreq(midi), time);
 
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(pat.gain, time + 0.025);
+      g.gain.linearRampToValueAtTime(pat.gain, time + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, time + pat.decay);
 
       osc.connect(g);
@@ -149,8 +158,7 @@
       osc.start(time);
       osc.stop(time + pat.decay + 0.05);
 
-      /* Subtle harmonic shimmer for music box and piano. */
-      if (trackId === 'musicbox' || trackId === 'piano') {
+      if (pat.shimmer) {
         var over = ctx.createOscillator();
         var og = ctx.createGain();
         over.type = 'sine';
@@ -217,6 +225,19 @@
       }, 90);
     }
 
+    function seekToClipStart() {
+      if (!audioEl) return;
+      var target = Math.max(0, clipStart || 0);
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        if (target >= audioEl.duration) target = 0;
+      }
+      try {
+        if (Math.abs(audioEl.currentTime - target) > 0.25) {
+          audioEl.currentTime = target;
+        }
+      } catch (_) {}
+    }
+
     function startAudioFile(src) {
       stopSynth();
       if (!src) {
@@ -225,20 +246,45 @@
       }
       if (!audioEl) {
         audioEl = new Audio();
-        audioEl.loop = true;
+        audioEl.loop = false;
         audioEl.preload = 'auto';
+        audioEl.addEventListener('loadedmetadata', function () {
+          if (cb.onDuration && Number.isFinite(audioEl.duration)) {
+            cb.onDuration(audioEl.duration);
+          }
+          if (clipStart > 0) {
+            seekToClipStart();
+          }
+        });
+        audioEl.addEventListener('timeupdate', function () {
+          if (!playing) return;
+          if (clipEnd > clipStart && audioEl.currentTime >= clipEnd) {
+            seekToClipStart();
+          }
+        });
+        audioEl.addEventListener('ended', function () {
+          if (!playing) return;
+          seekToClipStart();
+          if (!muted && !document.hidden) {
+            audioEl.play().catch(function () {});
+          }
+        });
         audioEl.addEventListener('error', function () {
           if (playing && getActiveSrc()) {
             playing = false;
             notify();
             if (cb.onError) {
-              cb.onError('Không phát được file/link nhạc này. Hãy dùng link trực tiếp (.mp3, .m4a, .ogg) hoặc đặt file vào assets/music/.');
+              cb.onError('Không phát được file/link nhạc này. Hãy dùng link trực tiếp (.mp3, .m4a, .ogg) hoặc đưa file vào thư mục assets/music/.');
             }
           }
         });
       }
-      if (audioEl.src !== src) {
+      var isSame = audioEl.src === src || audioEl.getAttribute('data-raw-src') === src;
+      if (!isSame) {
+        audioEl.setAttribute('data-raw-src', src);
         audioEl.src = src;
+      } else if (clipStart > 0 && audioEl.readyState >= 1) {
+        seekToClipStart();
       }
       audioEl.muted = muted;
       if (!muted && !document.hidden) {
@@ -307,12 +353,10 @@
       } else if (shouldPreview) {
         muted = false;
         play();
+      } else if (playing) {
+        play();
       } else {
-        if (playing) {
-          play();
-        } else {
-          notify();
-        }
+        notify();
       }
     }
 
@@ -371,7 +415,6 @@
       if (!hasPlayableTrack()) return;
       autoplayArmed = true;
       var handler = function (e) {
-        /* If user explicitly clicked the mute button, let toggleMute handle it. */
         if (e.target && e.target.closest && e.target.closest('#mbtn')) {
           clearFirstTapArm();
           return;
@@ -379,17 +422,13 @@
         unlockAndStart();
         clearFirstTapArm();
       };
-      var EVENTS = ['pointerup', 'touchend', 'click', 'keydown'];
       var cleanup = function () {
-        EVENTS.forEach(function (ev) {
-          document.removeEventListener(ev, handler, true);
-        });
+        document.removeEventListener('pointerdown', handler, true);
+        document.removeEventListener('keydown', handler, true);
       };
       disarmFirstTap = cleanup;
-      /* iOS Safari only unlocks audio inside touchend/click, never pointerdown. */
-      EVENTS.forEach(function (ev) {
-        document.addEventListener(ev, handler, true);
-      });
+      document.addEventListener('pointerdown', handler, true);
+      document.addEventListener('keydown', handler, true);
     }
 
     document.addEventListener('visibilitychange', function () {
@@ -418,9 +457,24 @@
       }
     });
 
+    function setClip(startSec, endSec, shouldSeek) {
+      clipStart = Math.max(0, Math.round(Number(startSec) || 0));
+      clipEnd = Math.max(0, Math.round(Number(endSec) || 0));
+      if (clipEnd > 0 && clipEnd <= clipStart) {
+        clipEnd = 0;
+      }
+      if (shouldSeek && audioEl && trackId === 'custom' && audioEl.readyState >= 1) {
+        seekToClipStart();
+      }
+    }
+
     return {
       setTrack: setTrack,
       setCustomUrl: setCustomUrl,
+      setClip: setClip,
+      getClip: function () {
+        return { start: clipStart, end: clipEnd };
+      },
       getCustomUrl: function () {
         return customUrl;
       },
@@ -449,7 +503,7 @@
     };
   }
 
-  global.BQ_MUSIC = {
+  global.XT_MUSIC = {
     create: createMusicController
   };
 })(window);

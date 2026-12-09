@@ -1,175 +1,236 @@
-/* Global configuration: flower types, colour palettes, music tracks, limits, and defaults. */
+/* Global configuration: Christmas tree styles, light modes, ornament types, slots, palettes, tracks, and limits. */
 (function (global) {
   'use strict';
 
+  /* 8 jewel-toned festive ornament palettes: [luminous mid-light, deep rich shadow]. */
   var PAL = [
-    ['#ff8fb0', '#d6386d'],
-    ['#ff6b7a', '#b01f3f'],
-    ['#ffbb94', '#ee6f55'],
-    ['#d6b3ff', '#8450d0'],
-    ['#ffffff', '#ecd8e4'],
-    ['#ffe680', '#f0a920'],
-    ['#a8d4ff', '#4a84d6']
+    ['#d9384a', '#780f1e'],
+    ['#f2cf78', '#9e6b14'],
+    ['#eef2f7', '#7b889b'],
+    ['#5b9be0', '#1a427d'],
+    ['#e58aa9', '#9c345a'],
+    ['#47a36d', '#175230'],
+    ['#a77ce0', '#4d2682'],
+    ['#fbf7ef', '#bfb3a3']
   ];
 
   var PAL_NAMES = [
-    'Hồng phấn',
     'Đỏ nhung',
-    'Cam đào',
-    'Tím mộng mơ',
-    'Trắng ngà',
-    'Vàng nắng',
-    'Xanh trời'
+    'Vàng ánh kim',
+    'Bạc ánh trăng',
+    'Xanh dương',
+    'Hồng phấn',
+    'Xanh thông',
+    'Tím mộng',
+    'Trắng ngọc'
   ];
 
-  /* Stable flower type registry; emoji: null means a mini canvas icon is rendered. */
-  var TYPES = [
-    { id: 'rose', name: 'Hồng', emoji: '🌹', defaultColor: 0, meaning: 'Tình yêu nồng nàn, dịu dàng và sự trân trọng.' },
-    { id: 'tulip', name: 'Tulip', emoji: '🌷', defaultColor: 2, meaning: 'Lời tỏ bày chân thành và niềm vui ấm áp.' },
-    { id: 'daisy', name: 'Cúc', emoji: '🌼', defaultColor: 4, meaning: 'Sự ngây thơ, bình yên và lòng tin yêu.' },
-    { id: 'lily', name: 'Lily', emoji: '🪷', defaultColor: 3, meaning: 'Vẻ đẹp thanh khiết và lời chúc hạnh phúc vẹn tròn.' },
-    { id: 'sunflower', name: 'Hướng dương', emoji: '🌻', defaultColor: 5, meaning: 'Luôn hướng về phía ánh sáng và nụ cười của bạn.' },
-    { id: 'peony', name: 'Mẫu đơn', emoji: null, defaultColor: 0, meaning: 'Sự dịu dàng, may mắn và tình cảm sâu sắc.' },
-    { id: 'cherry_blossom', name: 'Anh đào', emoji: '🌸', defaultColor: 0, meaning: 'Khoảnh khắc thanh xuân tươi đẹp và rung động đầu mùa.' },
-    { id: 'carnation', name: 'Cẩm chướng', emoji: null, defaultColor: 1, meaning: 'Sự biết ơn, ngưỡng mộ và tình cảm bền lâu.' },
-    { id: 'hydrangea', name: 'Cẩm tú cầu', emoji: null, defaultColor: 6, meaning: 'Lời cảm ơn chân thành và sự thấu hiểu.' },
-    { id: 'lavender', name: 'Oải hương', emoji: null, defaultColor: 3, meaning: 'Sự bình an, thủy chung và dịu êm trong tâm hồn.' },
-    { id: 'babys_breath', name: 'Hoa bi', emoji: null, defaultColor: 4, meaning: 'Những điều nhỏ bé thuần khiết nhưng mãi ở bên bạn.' }
+  /* Tree visual themes (stored in payload as `tr`). */
+  var TREES = [
+    {
+      id: 'pine',
+      name: 'Thông xanh',
+      icon: '🎄',
+      tiers: ['#2b6b45', '#133b23'],
+      core: '#091f12',
+      tip: '#468c5e',
+      frost: 0.14,
+      trunk: ['#6c4329', '#382012'],
+      glow: 'rgba(255, 206, 114, 0.26)'
+    },
+    {
+      id: 'snowy',
+      name: 'Phủ tuyết',
+      icon: '❄️',
+      tiers: ['#2d6b52', '#153b2d'],
+      core: '#0a2119',
+      tip: '#4b8f74',
+      frost: 0.78,
+      trunk: ['#66432e', '#362115'],
+      glow: 'rgba(195, 232, 255, 0.28)'
+    },
+    {
+      id: 'pastel',
+      name: 'Trắng tuyết',
+      icon: '🤍',
+      tiers: ['#f2edf4', '#bfb2c8'],
+      core: '#8b7d96',
+      tip: '#ffffff',
+      frost: 0.62,
+      trunk: ['#87695c', '#543c33'],
+      glow: 'rgba(255, 218, 234, 0.30)'
+    }
   ];
 
-  /* Wrapping paper styles. `tex` picks the texture painted in flowers.js; `pat` is the pattern colour.
-     Keep existing ids stable: they are stored inside links that were already sent. */
-  var WRAPS = [
-    { id: 'kraft', name: 'Kraft ấm', c1: '#f1d4ae', c2: '#d3a674', line: 'rgba(120,70,30,.25)', hi: 'rgba(255,255,255,.22)', tex: 'kraft' },
-    { id: 'blush', name: 'Hồng phấn (giấy lụa)', c1: '#ffe0eb', c2: '#f2adc6', line: 'rgba(180,65,105,.22)', hi: 'rgba(255,255,255,.32)', tex: 'tissue' },
-    { id: 'cream', name: 'Trắng kem', c1: '#fffdf8', c2: '#e9dcc9', line: 'rgba(145,115,85,.22)', hi: 'rgba(255,255,255,.4)', tex: 'matte' },
-    { id: 'noir', name: 'Đen sang trọng', c1: '#42394a', c2: '#1f1a24', line: 'rgba(255,255,255,.16)', hi: 'rgba(255,255,255,.09)', tex: 'matte' },
-    { id: 'sage', name: 'Xanh lá dịu', c1: '#deeedc', c2: '#a6cca2', line: 'rgba(55,105,65,.22)', hi: 'rgba(255,255,255,.26)', tex: 'matte' },
-    { id: 'lilac', name: 'Tím mộng (giấy lụa)', c1: '#efe0ff', c2: '#c5a2ef', line: 'rgba(105,60,165,.22)', hi: 'rgba(255,255,255,.28)', tex: 'tissue' },
-    { id: 'news', name: 'Giấy báo cũ', c1: '#f1ead8', c2: '#d9cfb6', line: 'rgba(60,50,35,.25)', hi: 'rgba(255,255,255,.18)', tex: 'news' },
-    { id: 'polka', name: 'Chấm bi hồng', c1: '#fff1f4', c2: '#ffd9e3', pat: '#e0577d', line: 'rgba(180,65,105,.2)', hi: 'rgba(255,255,255,.35)', tex: 'dots' },
-    { id: 'stripe', name: 'Sọc xanh', c1: '#ffffff', c2: '#eef3fb', pat: '#86aedc', line: 'rgba(70,100,150,.2)', hi: 'rgba(255,255,255,.4)', tex: 'stripes' },
-    { id: 'gingham', name: 'Caro đỏ', c1: '#fffafa', c2: '#fff0f0', pat: '#d6386d', line: 'rgba(160,40,70,.2)', hi: 'rgba(255,255,255,.35)', tex: 'check' },
-    { id: 'floral', name: 'Hoa nhí', c1: '#fff8f0', c2: '#f6e4d8', pat: '#e8789a', line: 'rgba(160,90,90,.2)', hi: 'rgba(255,255,255,.35)', tex: 'floral' },
-    { id: 'hearts', name: 'Trái tim', c1: '#ffe6ee', c2: '#ffc4d6', pat: '#d6386d', line: 'rgba(180,50,90,.22)', hi: 'rgba(255,255,255,.32)', tex: 'hearts' },
-    { id: 'lace', name: 'Ren trắng', c1: '#fffdfb', c2: '#f1e8e0', pat: 'rgba(176,132,122,.85)', line: 'rgba(150,110,100,.22)', hi: 'rgba(255,255,255,.45)', tex: 'lace' },
-    { id: 'linen', name: 'Vải lanh', c1: '#ebe0ca', c2: '#cdbd9f', line: 'rgba(110,90,60,.25)', hi: 'rgba(255,255,255,.2)', tex: 'linen' },
-    { id: 'mint', name: 'Giấy lụa bạc hà', c1: '#e2f6ee', c2: '#b7e3d2', line: 'rgba(50,120,95,.2)', hi: 'rgba(255,255,255,.3)', tex: 'tissue' },
-    { id: 'satin', name: 'Lụa satin hồng', c1: '#f9cddb', c2: '#dd7f9f', line: 'rgba(150,40,80,.2)', hi: 'rgba(255,255,255,.3)', tex: 'satin' },
-    { id: 'velvet', name: 'Nhung đỏ rượu', c1: '#92213a', c2: '#5a1021', line: 'rgba(255,200,210,.16)', hi: 'rgba(255,255,255,.1)', tex: 'velvet' },
-    { id: 'foil', name: 'Nhũ vàng', c1: '#f8dc82', c2: '#c4902a', line: 'rgba(110,70,10,.28)', hi: 'rgba(255,255,255,.3)', tex: 'foil' }
+  /* Fairy light modes (stored in payload as `lt`). */
+  var LIGHTS = [
+    { id: 'warm', name: 'Vàng ấm', icon: '✨', colors: ['#ffe28a', '#ffbe4f', '#fff3c4'] },
+    { id: 'multi', name: 'Nhiều màu', icon: '🌈', colors: ['#ff6b7a', '#ffe074', '#6ee0a6', '#72c4ff', '#e49cff'] },
+    { id: 'cool', name: 'Trắng lạnh', icon: '💎', colors: ['#ffffff', '#cce8ff', '#a8d5ff'] },
+    { id: 'off', name: 'Tắt đèn', icon: '🌙', colors: [] }
   ];
 
-  /* Ribbon palettes. */
-  var RIBBONS = [
-    { id: 'rose', name: 'Hồng đào', band: '#e0577d', bow: '#d6386d', knot: '#b01f3f' },
-    { id: 'gold', name: 'Vàng đồng', band: '#f0c050', bow: '#d69b24', knot: '#a67010' },
-    { id: 'wine', name: 'Đỏ rượu', band: '#c8374b', bow: '#9b1c2e', knot: '#6e0f1d' },
-    { id: 'cream', name: 'Kem ngà', band: '#fff4df', bow: '#e4cfb0', knot: '#c2a782' },
-    { id: 'lavender', name: 'Tím oải hương', band: '#a87ee6', bow: '#8450d0', knot: '#5e2fa8' },
-    { id: 'sky', name: 'Xanh trời', band: '#6ca8f0', bow: '#427cd0', knot: '#2b589e' }
+  /* Ornament types (stored in payload `o` entries as [type, colorIndex, slotIndex, scale, note?]). */
+  var ORNAMENTS = [
+    { id: 'ball', name: 'Bóng tròn', defaultColor: 0, baseOnly: false },
+    { id: 'photo', name: 'Khung ảnh', defaultColor: 7, baseOnly: false },
+    { id: 'bell', name: 'Chuông vàng', defaultColor: 1, baseOnly: false },
+    { id: 'candy', name: 'Kẹo gậy', defaultColor: 0, baseOnly: false },
+    { id: 'heart', name: 'Trái tim', defaultColor: 4, baseOnly: false },
+    { id: 'star_small', name: 'Sao nhỏ', defaultColor: 1, baseOnly: false },
+    { id: 'gift', name: 'Hộp quà', defaultColor: 0, baseOnly: true }
   ];
 
-  /* Decorative foliage & ambient particle accents. */
-  var ACCENTS = [
-    { id: 'none', name: 'Tối giản', icon: '✨' },
-    { id: 'eucalyptus', name: 'Lá bạc', icon: '🌿' },
-    { id: 'ferns', name: 'Lá điểm', icon: '🍃' },
-    { id: 'glow', name: 'Đom đóm & Tim', icon: '💫' },
-    { id: 'full', name: 'Đầy đủ', icon: '💐' }
+  /*
+   * Fixed anchor slots normalized to tree scale `S`, relative to tree center (cx, cy).
+   * Tree star sits around (0, -0.49), canopy spans roughly y = -0.40 .. +0.26,
+   * and base snow mound sits around y = +0.34 .. +0.41.
+   * Indices 0..29: canopy slots (for hanging ornaments).
+   * Indices 30..35: base slots under the tree (for gift boxes only).
+   */
+  var CANOPY_SLOTS = [
+    /* Tier 1 (top) */
+    { fx: -0.055, fy: -0.335 },
+    { fx: 0.06, fy: -0.315 },
+    { fx: 0.0, fy: -0.26 },
+    /* Tier 2 */
+    { fx: -0.11, fy: -0.22 },
+    { fx: 0.115, fy: -0.205 },
+    { fx: -0.045, fy: -0.165 },
+    { fx: 0.055, fy: -0.155 },
+    { fx: -0.155, fy: -0.13 },
+    { fx: 0.16, fy: -0.12 },
+    /* Tier 3 */
+    { fx: -0.095, fy: -0.085 },
+    { fx: 0.005, fy: -0.075 },
+    { fx: 0.105, fy: -0.07 },
+    { fx: -0.205, fy: -0.045 },
+    { fx: 0.21, fy: -0.035 },
+    { fx: -0.135, fy: 0.005 },
+    { fx: -0.035, fy: 0.015 },
+    { fx: 0.065, fy: 0.015 },
+    { fx: 0.155, fy: 0.025 },
+    /* Tier 4 */
+    { fx: -0.255, fy: 0.055 },
+    { fx: 0.255, fy: 0.065 },
+    { fx: -0.175, fy: 0.095 },
+    { fx: -0.075, fy: 0.105 },
+    { fx: 0.025, fy: 0.105 },
+    { fx: 0.125, fy: 0.11 },
+    { fx: 0.215, fy: 0.12 },
+    /* Tier 5 (lower skirt) */
+    { fx: -0.285, fy: 0.175 },
+    { fx: -0.155, fy: 0.19 },
+    { fx: -0.03, fy: 0.20 },
+    { fx: 0.10, fy: 0.195 },
+    { fx: 0.245, fy: 0.185 }
   ];
 
-  /* Music tracks: Web Audio API procedural synthesis by default; optional src for MP3 in assets/music/. */
+  var BASE_SLOTS = [
+    { fx: -0.245, fy: 0.365 },
+    { fx: -0.145, fy: 0.39 },
+    { fx: -0.055, fy: 0.375 },
+    { fx: 0.06, fy: 0.38 },
+    { fx: 0.155, fy: 0.392 },
+    { fx: 0.25, fy: 0.368 }
+  ];
+
+  var CANOPY_COUNT = CANOPY_SLOTS.length; /* 30 */
+  var TOTAL_SLOTS = CANOPY_SLOTS.length + BASE_SLOTS.length; /* 36 */
+
+  function getSlotCoords(slotIdx) {
+    if (slotIdx >= 0 && slotIdx < CANOPY_COUNT) {
+      return CANOPY_SLOTS[slotIdx];
+    }
+    if (slotIdx >= CANOPY_COUNT && slotIdx < TOTAL_SLOTS) {
+      return BASE_SLOTS[slotIdx - CANOPY_COUNT];
+    }
+    return null;
+  }
+
+  /* Music tracks: Web Audio API Christmas melodies + optional external URL. */
   var TRACKS = [
     { id: 'none', name: 'Không nhạc', icon: '🔇', src: null },
-    { id: 'piano', name: 'Piano dịu êm', icon: '🎹', src: null },
-    { id: 'musicbox', name: 'Hộp nhạc', icon: '🎶', src: null },
-    { id: 'acoustic', name: 'Guitar mộc', icon: '🎸', src: null },
-    { id: 'night', name: 'Đêm tĩnh lặng', icon: '🌙', src: null },
+    { id: 'xmas_jingle', name: 'Jingle Bells', icon: '🔔', src: null },
+    { id: 'xmas_silent', name: 'Đêm Thánh Vô Cùng', icon: '🕯️', src: null },
+    { id: 'xmas_wish', name: 'Giáng Sinh An Lành', icon: '🎄', src: null },
+    { id: 'xmas_bells', name: 'Chuông Ngân Vang', icon: '🎶', src: null },
     { id: 'custom', name: 'Nhạc ngoài (URL)', icon: '🔗', src: null }
   ];
 
   var LIMITS = {
-    MAX_FLOWERS: 40,
+    MAX_ORNAMENTS: 24,
+    MAX_PHOTO_NOTES: 5,
+    MAX_NOTE_LEN: 300,
+    MAX_NOTE_IMG_LEN: 500,
     MAX_NAME_LEN: 60,
     MAX_MSG_LEN: 1000,
     MAX_QUESTION_LEN: 120,
     MAX_PASS_LEN: 60,
     MAX_AUDIO_URL_LEN: 500,
-    DRAG_FX_MIN: -0.44,
-    DRAG_FX_MAX: 0.44,
-    DRAG_FY_MIN: -0.36,
-    DRAG_FY_MAX: 0.24,
-    SHARE_FX_ABS_MAX: 1.5,
-    SHARE_FY_ABS_MAX: 1.5,
-    SHRINK_MIN: 0.3,
-    SHRINK_MAX: 1.5,
-    SIZE_MIN: 0.5,
-    SIZE_MAX: 2.0,
-    ROT_ABS_MAX: 6.3,
-    BEND_ABS_MAX: 3.0
+    SCALE_MIN: 0.7,
+    SCALE_MAX: 1.4
   };
 
   var DEFAULT_LETTER = {
     to: 'bạn',
-    from: 'Một người bạn luôn nghĩ đến bạn',
-    msg: 'Chúc bạn mỗi ngày đều nhẹ nhàng như cánh hoa đầu mùa: bình yên khi mở mắt, vui khi bước đi và ấm áp khi trở về.\nMong những điều bạn đang cố gắng sẽ nở hoa đúng lúc. Và nếu có lúc thấy mệt, hãy nhớ rằng luôn có người đang mỉm cười khi nghĩ về bạn. 🌷'
+    from: 'Người luôn nhớ đến bạn mùa đông này',
+    msg: 'Giáng sinh này, chúc bạn luôn ấm áp dù ngoài kia trời có trở gió.\nCảm ơn bạn vì đã là một phần dịu dàng của năm nay — mong mọi điều bình yên và những giấc mơ nhỏ nhất của bạn đều sáng lên như ánh đèn trên cây thông tối nay. 🎄✨'
   };
 
-  var DEFAULT_BOUQUET = [
-    ['rose', 0],
-    ['tulip', 2],
-    ['daisy', 4],
-    ['lily', 3],
-    ['rose', 1],
-    ['sunflower', 5],
-    ['daisy', 4],
-    ['tulip', 0],
-    ['rose', 2]
+  /* Default starter tree: 10 ornaments (balls, bells, candy, heart, star, photo note, 2 gifts). */
+  var DEFAULT_ORNAMENTS = [
+    ['star_small', 1, 2, 1.0],
+    ['ball', 0, 5, 1.05, { t: 'Chúc bạn một mùa Giáng sinh thật bình yên và ấm áp nhé! ❄️' }],
+    ['bell', 1, 6, 1.0],
+    ['photo', 7, 10, 1.08, { t: 'Khoảnh khắc đáng nhớ của tụi mình (bạn có thể gắn thêm ảnh riêng vào khung này).' }],
+    ['candy', 0, 14, 1.0],
+    ['heart', 4, 17, 1.0, { t: 'Cảm ơn vì đã luôn ở bên và lắng nghe mình thật nhiều. 💗' }],
+    ['ball', 3, 21, 1.0],
+    ['ball', 1, 23, 1.0],
+    ['gift', 0, 31, 1.0, { t: 'Quà đặc biệt: 1 ly cacao nóng hoặc 1 bữa tối tự chọn bất kỳ lúc nào bạn muốn! 🎁' }],
+    ['gift', 5, 34, 1.0]
   ];
 
   var TYPE_MAP = Object.create(null);
-  TYPES.forEach(function (t) {
-    TYPE_MAP[t.id] = t;
+  ORNAMENTS.forEach(function (o) {
+    TYPE_MAP[o.id] = o;
   });
 
-  var WRAP_MAP = Object.create(null);
-  WRAPS.forEach(function (w) {
-    WRAP_MAP[w.id] = w;
+  var TREE_MAP = Object.create(null);
+  TREES.forEach(function (tr) {
+    TREE_MAP[tr.id] = tr;
   });
 
-  var RIBBON_MAP = Object.create(null);
-  RIBBONS.forEach(function (r) {
-    RIBBON_MAP[r.id] = r;
-  });
-
-  var ACCENT_MAP = Object.create(null);
-  ACCENTS.forEach(function (a) {
-    ACCENT_MAP[a.id] = a;
+  var LIGHT_MAP = Object.create(null);
+  LIGHTS.forEach(function (lt) {
+    LIGHT_MAP[lt.id] = lt;
   });
 
   var TRACK_MAP = Object.create(null);
-  TRACKS.forEach(function (tr) {
-    TRACK_MAP[tr.id] = tr;
+  TRACKS.forEach(function (t) {
+    TRACK_MAP[t.id] = t;
   });
 
-  global.BQ_CONFIG = {
+  global.XT_CONFIG = {
     PAL: PAL,
     PAL_NAMES: PAL_NAMES,
-    TYPES: TYPES,
+    TREES: TREES,
+    TREE_MAP: TREE_MAP,
+    LIGHTS: LIGHTS,
+    LIGHT_MAP: LIGHT_MAP,
+    ORNAMENTS: ORNAMENTS,
     TYPE_MAP: TYPE_MAP,
-    WRAPS: WRAPS,
-    WRAP_MAP: WRAP_MAP,
-    RIBBONS: RIBBONS,
-    RIBBON_MAP: RIBBON_MAP,
-    ACCENTS: ACCENTS,
-    ACCENT_MAP: ACCENT_MAP,
+    CANOPY_SLOTS: CANOPY_SLOTS,
+    BASE_SLOTS: BASE_SLOTS,
+    CANOPY_COUNT: CANOPY_COUNT,
+    TOTAL_SLOTS: TOTAL_SLOTS,
+    getSlotCoords: getSlotCoords,
     TRACKS: TRACKS,
     TRACK_MAP: TRACK_MAP,
     LIMITS: LIMITS,
     DEFAULT_LETTER: DEFAULT_LETTER,
-    DEFAULT_BOUQUET: DEFAULT_BOUQUET,
-    STORAGE_KEY: 'bq_draft_v2',
-    LEGACY_STORAGE_KEY: 'bq'
+    DEFAULT_ORNAMENTS: DEFAULT_ORNAMENTS,
+    STORAGE_KEY: 'xt_tree_draft_v3'
   };
 })(window);

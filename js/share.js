@@ -1,8 +1,8 @@
-/* URL fragment encoding/decoding (UTF-8 -> deflate-raw CompressionStream -> Base64URL) and validation. */
+/* URL fragment encoding/decoding (UTF-8 -> deflate-raw CompressionStream -> Base64URL) and v3 schema validation. */
 (function (global) {
   'use strict';
 
-  var CFG = global.BQ_CONFIG;
+  var CFG = global.XT_CONFIG;
   var LIMITS = CFG.LIMITS;
 
   function bytesToBase64Url(bytes) {
@@ -49,22 +49,18 @@
   }
 
   function trimGraphemes(text, maxLen) {
-    var arr = global.BQ_LETTER && global.BQ_LETTER.splitGraphemes
-      ? global.BQ_LETTER.splitGraphemes(text)
+    var arr = global.XT_LETTER && global.XT_LETTER.splitGraphemes
+      ? global.XT_LETTER.splitGraphemes(text)
       : Array.from(text);
     if (arr.length <= maxLen) return text;
     return arr.slice(0, maxLen).join('');
   }
 
-
-  /* Per-flower note: optional text and optional image (http(s) URL or relative path such as assets/img/a.jpg). */
-  var MAX_NOTE_LEN = 300;
-  var MAX_NOTE_IMG_LEN = 500;
-
+  /* Validates http(s) URLs or safe relative asset paths like assets/img/photo.jpg. */
   function isValidImageSrc(src) {
     if (typeof src !== 'string') return false;
     var v = src.trim();
-    if (!v || v.length > MAX_NOTE_IMG_LEN) return false;
+    if (!v || v.length > LIMITS.MAX_NOTE_IMG_LEN) return false;
     if (/^https?:\/\//i.test(v)) {
       try {
         var u = new URL(v);
@@ -77,14 +73,24 @@
     return /^[A-Za-z0-9_\-.\/ %]+\.(jpe?g|png|gif|webp|avif|svg)$/i.test(v);
   }
 
+  /* Sanitizes an ornament note: text `t`, image `i`, and optional secret question/hash (`qq`, `qh`). */
   function sanitizeNote(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     var out = {};
-    if (typeof raw.t === 'string' && raw.t.length <= MAX_NOTE_LEN * 4) {
-      var t = trimGraphemes(raw.t.trim(), MAX_NOTE_LEN);
+    if (typeof raw.t === 'string' && raw.t.length <= LIMITS.MAX_NOTE_LEN * 4) {
+      var t = trimGraphemes(raw.t.trim(), LIMITS.MAX_NOTE_LEN);
       if (t) out.t = t;
     }
-    if (isValidImageSrc(raw.i)) out.i = raw.i.trim();
+    if (isValidImageSrc(raw.i)) {
+      out.i = raw.i.trim();
+    }
+    if (typeof raw.qh === 'string' && /^[a-fA-F0-9]{8,64}$/.test(raw.qh)) {
+      out.qh = raw.qh.toLowerCase();
+      if (typeof raw.qq === 'string' && raw.qq.length <= LIMITS.MAX_QUESTION_LEN * 4) {
+        var qq = trimGraphemes(raw.qq.trim(), LIMITS.MAX_QUESTION_LEN);
+        if (qq) out.qq = qq;
+      }
+    }
     return out.t || out.i ? out : null;
   }
 
@@ -114,7 +120,7 @@
     if (!norm) return '';
     if (global.crypto && global.crypto.subtle && typeof global.crypto.subtle.digest === 'function') {
       try {
-        var data = new TextEncoder().encode('bq_v1:' + norm);
+        var data = new TextEncoder().encode('xt_v3:' + norm);
         var buf = await global.crypto.subtle.digest('SHA-256', data);
         var bytes = new Uint8Array(buf);
         var hex = '';
@@ -124,79 +130,98 @@
         return hex;
       } catch (_) { }
     }
-    return fallbackHash('bq_v1:' + norm);
+    return fallbackHash('xt_v3:' + norm);
   }
 
-  function isValidExternalAudioUrl(url) {
-    if (typeof url !== 'string') return false;
-    var trimmed = url.trim();
+  function isValidAudioSrc(src) {
+    if (typeof src !== 'string') return false;
+    var trimmed = src.trim();
     if (!trimmed || trimmed.length > LIMITS.MAX_AUDIO_URL_LEN) return false;
-    try {
-      var parsed = new URL(trimmed);
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch (_) {
-      return false;
+    if (/^https?:\/\//i.test(trimmed)) {
+      try {
+        var parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch (_) {
+        return false;
+      }
     }
+    if (trimmed.indexOf('..') !== -1 || trimmed.charAt(0) === '/' || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return false;
+    return /^[A-Za-z0-9_\-.\/ %]+\.(mp3|m4a|aac|ogg|wav|opus|flac|webm)$/i.test(trimmed);
   }
 
-  function validatePayload(obj, allowEmptyFlowers) {
+  function validatePayload(obj, allowEmptyOrnaments) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
       throw new Error('Invalid payload object');
     }
-    if (obj.v !== 1 && obj.v !== 2) {
-      throw new Error('Unsupported version');
+    if (obj.v !== 3) {
+      throw new Error('Legacy or unsupported version');
     }
     if (typeof obj.to !== 'string' || typeof obj.from !== 'string' || typeof obj.msg !== 'string') {
       throw new Error('Invalid text fields');
     }
-    if (obj.to.length > LIMITS.MAX_NAME_LEN * 4 || obj.from.length > LIMITS.MAX_NAME_LEN * 4 || obj.msg.length > LIMITS.MAX_MSG_LEN * 4) {
+    if (
+      obj.to.length > LIMITS.MAX_NAME_LEN * 4 ||
+      obj.from.length > LIMITS.MAX_NAME_LEN * 4 ||
+      obj.msg.length > LIMITS.MAX_MSG_LEN * 4
+    ) {
       throw new Error('Text exceeds bounds');
     }
 
     var trackId = 'none';
-    if (obj.v === 1 && obj.m === undefined) {
-      trackId = 'none';
-    } else if (typeof obj.m === 'string' && CFG.TRACK_MAP[obj.m]) {
-      trackId = obj.m;
-    } else {
-      throw new Error('Unknown music track');
-    }
-
-    var wrapId = 'kraft';
-    if (obj.w !== undefined) {
-      if (typeof obj.w === 'string' && CFG.WRAP_MAP[obj.w]) {
-        wrapId = obj.w;
+    if (obj.m !== undefined) {
+      if (typeof obj.m === 'string' && CFG.TRACK_MAP[obj.m]) {
+        trackId = obj.m;
       } else {
-        throw new Error('Unknown wrap style');
-      }
-    }
-
-    var ribbonId = 'rose';
-    if (obj.r !== undefined) {
-      if (typeof obj.r === 'string' && CFG.RIBBON_MAP[obj.r]) {
-        ribbonId = obj.r;
-      } else {
-        throw new Error('Unknown ribbon style');
-      }
-    }
-
-    var accentId = 'none';
-    if (obj.a !== undefined) {
-      if (typeof obj.a === 'string' && CFG.ACCENT_MAP[obj.a]) {
-        accentId = obj.a;
-      } else {
-        throw new Error('Unknown accent style');
+        throw new Error('Unknown music track');
       }
     }
 
     var musicUrl = '';
+    var clipStart = 0;
+    var clipEnd = 0;
     if (trackId === 'custom') {
-      if (isValidExternalAudioUrl(obj.mu)) {
+      if (isValidAudioSrc(obj.mu)) {
         musicUrl = obj.mu.trim();
-      } else if (allowEmptyFlowers) {
+        if (obj.ms !== undefined) {
+          if (!inRange(obj.ms, 0, 3600)) throw new Error('Invalid music start');
+          clipStart = Math.round(obj.ms);
+        }
+        if (obj.me !== undefined) {
+          if (!inRange(obj.me, 0, 3600)) throw new Error('Invalid music end');
+          clipEnd = Math.round(obj.me);
+          if (clipEnd > 0 && clipEnd <= clipStart) clipEnd = 0;
+        }
+      } else if (allowEmptyOrnaments) {
         trackId = 'none';
       } else {
         throw new Error('Invalid custom audio URL');
+      }
+    }
+
+    var treeId = 'pine';
+    if (obj.tr !== undefined) {
+      if (typeof obj.tr === 'string' && CFG.TREE_MAP[obj.tr]) {
+        treeId = obj.tr;
+      } else {
+        throw new Error('Unknown tree style');
+      }
+    }
+
+    var lightId = 'warm';
+    if (obj.lt !== undefined) {
+      if (typeof obj.lt === 'string' && CFG.LIGHT_MAP[obj.lt]) {
+        lightId = obj.lt;
+      } else {
+        throw new Error('Unknown light mode');
+      }
+    }
+
+    var starGuard = 1;
+    if (obj.sg !== undefined) {
+      if (obj.sg === 0 || obj.sg === 1) {
+        starGuard = obj.sg;
+      } else {
+        throw new Error('Invalid star guard flag');
       }
     }
 
@@ -216,63 +241,85 @@
       passHash = obj.qh.toLowerCase();
     }
 
-    if (!Array.isArray(obj.f)) {
-      throw new Error('Invalid flowers array');
+    if (!Array.isArray(obj.o)) {
+      throw new Error('Invalid ornaments array');
     }
-    if ((!allowEmptyFlowers && obj.f.length === 0) || obj.f.length > LIMITS.MAX_FLOWERS) {
-      throw new Error('Invalid flower count');
+    if ((!allowEmptyOrnaments && obj.o.length === 0) || obj.o.length > LIMITS.MAX_ORNAMENTS) {
+      throw new Error('Invalid ornament count');
     }
 
-    var flowers = [];
-    for (var i = 0; i < obj.f.length; i++) {
-      var row = obj.f[i];
-      if (!Array.isArray(row) || row.length < 8) {
-        throw new Error('Invalid flower entry');
+    var ornaments = [];
+    var usedSlots = Object.create(null);
+    var photoCount = 0;
+
+    for (var i = 0; i < obj.o.length; i++) {
+      var row = obj.o[i];
+      if (!Array.isArray(row) || row.length < 4) {
+        throw new Error('Invalid ornament entry');
       }
       var type = row[0];
       var ci = row[1];
-      var x = row[2];
-      var y = row[3];
-      var sh = row[4];
-      var sz = row[5];
-      var rot = row[6];
-      var bend = row[7];
+      var slot = row[2];
+      var scale = row[3];
 
-      if (typeof type !== 'string' || !CFG.TYPE_MAP[type]) {
-        throw new Error('Unknown flower type');
+      var typeDef = typeof type === 'string' ? CFG.TYPE_MAP[type] : null;
+      if (!typeDef) {
+        throw new Error('Unknown ornament type');
       }
       if (typeof ci !== 'number' || !Number.isInteger(ci) || ci < 0 || ci >= CFG.PAL.length) {
         throw new Error('Invalid colour index');
       }
-      if (
-        !inRange(x, -LIMITS.SHARE_FX_ABS_MAX, LIMITS.SHARE_FX_ABS_MAX) ||
-        !inRange(y, -LIMITS.SHARE_FY_ABS_MAX, LIMITS.SHARE_FY_ABS_MAX) ||
-        !inRange(sh, LIMITS.SHRINK_MIN, LIMITS.SHRINK_MAX) ||
-        !inRange(sz, LIMITS.SIZE_MIN, LIMITS.SIZE_MAX) ||
-        !inRange(rot, -LIMITS.ROT_ABS_MAX, LIMITS.ROT_ABS_MAX) ||
-        !inRange(bend, -LIMITS.BEND_ABS_MAX, LIMITS.BEND_ABS_MAX)
-      ) {
-        throw new Error('Flower numeric field out of range');
+      if (typeof slot !== 'number' || !Number.isInteger(slot)) {
+        throw new Error('Invalid slot index');
+      }
+      if (typeDef.baseOnly) {
+        if (slot < CFG.CANOPY_COUNT || slot >= CFG.TOTAL_SLOTS) {
+          throw new Error('Gift slot out of base range');
+        }
+      } else {
+        if (slot < 0 || slot >= CFG.CANOPY_COUNT) {
+          throw new Error('Ornament slot out of canopy range');
+        }
+      }
+      if (usedSlots[slot]) {
+        throw new Error('Duplicate ornament slot');
+      }
+      usedSlots[slot] = true;
+
+      if (!inRange(scale, LIMITS.SCALE_MIN, LIMITS.SCALE_MAX)) {
+        throw new Error('Ornament scale out of range');
       }
 
-      var entry = [type, ci, x, y, sh, sz, rot, bend];
-      var note = sanitizeNote(row[8]);
-      if (note) entry.push(note);
-      flowers.push(entry);
+      var entry = [type, ci, slot, +scale.toFixed(2)];
+      var note = sanitizeNote(row[4]);
+      if (note) {
+        if (note.i) {
+          photoCount++;
+          if (photoCount > LIMITS.MAX_PHOTO_NOTES) {
+            throw new Error('Too many photo notes');
+          }
+        }
+        entry.push(note);
+      }
+      ornaments.push(entry);
     }
 
     var out = {
-      v: obj.v,
+      v: 3,
       to: trimGraphemes(obj.to.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.to,
       from: trimGraphemes(obj.from.trim(), LIMITS.MAX_NAME_LEN) || CFG.DEFAULT_LETTER.from,
       msg: trimGraphemes(obj.msg.trim(), LIMITS.MAX_MSG_LEN) || CFG.DEFAULT_LETTER.msg,
       m: trackId,
-      w: wrapId,
-      r: ribbonId,
-      a: accentId,
-      f: flowers
+      tr: treeId,
+      lt: lightId,
+      sg: starGuard,
+      o: ornaments
     };
-    if (musicUrl) out.mu = musicUrl;
+    if (musicUrl) {
+      out.mu = musicUrl;
+      if (clipStart > 0) out.ms = clipStart;
+      if (clipEnd > clipStart) out.me = clipEnd;
+    }
     if (passHash) {
       out.qh = passHash;
       if (question) out.qq = question;
@@ -283,21 +330,26 @@
   async function encode(payload) {
     var clean = validatePayload(payload, false);
     var compact = {
-      v: 2,
+      v: 3,
       to: clean.to,
       from: clean.from,
       msg: clean.msg,
       m: clean.m,
-      f: clean.f
+      o: clean.o
     };
-    if (clean.w !== 'kraft') compact.w = clean.w;
-    if (clean.r !== 'rose') compact.r = clean.r;
-    if (clean.a !== 'none') compact.a = clean.a;
-    if (clean.mu) compact.mu = clean.mu;
+    if (clean.tr !== 'pine') compact.tr = clean.tr;
+    if (clean.lt !== 'warm') compact.lt = clean.lt;
+    if (clean.sg !== 1) compact.sg = clean.sg;
+    if (clean.mu) {
+      compact.mu = clean.mu;
+      if (clean.ms > 0) compact.ms = clean.ms;
+      if (clean.me > clean.ms) compact.me = clean.me;
+    }
     if (clean.qh) {
       compact.qh = clean.qh;
       if (clean.qq) compact.qq = clean.qq;
     }
+
     var json = JSON.stringify(compact);
     var utf8 = new TextEncoder().encode(json);
 
@@ -364,16 +416,16 @@
     return base + '#d=' + encoded;
   }
 
-  global.BQ_SHARE = {
+  global.XT_SHARE = {
     encode: encode,
     decode: decode,
     validatePayload: validatePayload,
     parseHash: parseHash,
     buildShareUrl: buildShareUrl,
     hashPassphrase: hashPassphrase,
-    isValidExternalAudioUrl: isValidExternalAudioUrl,
+    isValidAudioSrc: isValidAudioSrc,
+    isValidExternalAudioUrl: isValidAudioSrc,
     isValidImageSrc: isValidImageSrc,
-    sanitizeNote: sanitizeNote,
-    MAX_NOTE_LEN: MAX_NOTE_LEN
+    sanitizeNote: sanitizeNote
   };
 })(window);

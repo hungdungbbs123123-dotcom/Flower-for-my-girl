@@ -1,9 +1,9 @@
-/* Scene management: layout, animation loop, particles, flower selection, and dragging. */
+/* Scene management: Christmas tree layout, slot snapping, lighting intro, snow, shooting stars, and pointer handling. */
 (function (global) {
   'use strict';
 
-  var CFG = global.BQ_CONFIG;
-  var FLW = global.BQ_FLOWERS;
+  var CFG = global.XT_CONFIG;
+  var TREE = global.XT_TREE;
   var LIMITS = CFG.LIMITS;
   var PAL = CFG.PAL;
   var TAU = Math.PI * 2;
@@ -18,53 +18,58 @@
     return Math.max(a, Math.min(b, v));
   }
 
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function eob(t) {
-    return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+  function easeOutBack(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
   }
 
   function createScene(canvas, callbacks) {
     var ctx = canvas.getContext('2d');
     var cb = callbacks || {};
 
-    var FL = [];
+    var ORN = [];
     var P = [];
-    var ORD = [];
+    var SNOW = [];
+    var SHOOT = null;
     var W = 0;
     var H = 0;
     var D = 1;
-    var S = 300;
+    var S = 320;
     var cx = 0;
     var cy = 0;
-    var B = { x: 0, y: 0 };
-    var G = 0;
+    var starX = 0;
+    var starY = 0;
+    var starR = 22;
 
-    var tn = 0;
-    var wind = 0;
-    var mxs = 0.5;
-    var wrapDone = 0;
-    var SC = null;
-    var sAvg = 0;
+    var treeId = 'pine';
+    var lightId = 'warm';
+    var snowEnabled = true;
+    var starState = 'ready'; /* 'locked' | 'ready' | 'opened' */
     var VIEW = false;
     var suppressed = false;
-    var selectedFlower = null;
-    var wrapId = 'kraft';
-    var ribbonId = 'rose';
-    var accentId = 'eucalyptus';
+    var selectedOrn = null;
+
+    var introState = 'lit'; /* 'waiting' | 'lighting' | 'lit' */
+    var litProgress = 1;
+    var litStart = 0;
+    var celebrationBoost = 0;
+    var nextShootAt = 4;
 
     var last = performance.now();
     var T0 = last;
+    var avgDt = 0.016;
+    var snowTarget = 75;
 
     var motionQuery = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
     var reducedMotion = motionQuery ? motionQuery.matches : false;
     if (motionQuery) {
       var onMotionChange = function (e) {
         reducedMotion = e.matches;
-        if (reducedMotion) {
-          jumpToBloomed();
+        if (reducedMotion && introState === 'lighting') {
+          litProgress = 1;
+          introState = 'lit';
+          if (cb.onIntroDone) cb.onIntroDone();
         }
       };
       if (motionQuery.addEventListener) {
@@ -74,61 +79,40 @@
       }
     }
 
-    var bok = Array.from({ length: 14 }, function () {
+    /* Warm distant bokeh lights. */
+    var bok = Array.from({ length: 16 }, function () {
       return {
         x: Math.random(),
-        y: Math.random(),
-        r: 20 + Math.random() * 60,
+        y: Math.random() * 0.85,
+        r: 14 + Math.random() * 44,
         p: Math.random() * TAU,
         s: 0.05 + Math.random() * 0.1
       };
     });
 
-    function slotOffset(k, sh) {
-      var a = k * 2.39996;
-      var r = 0.088 * Math.sqrt(k) * sh;
+    function initSnowFlake(randomY) {
+      var layer = Math.random();
       return {
-        fx: r * Math.cos(a),
-        fy: r * Math.sin(a) * 0.8
+        x: Math.random() * (W || 400),
+        y: randomY ? Math.random() * (H || 700) : -10 - Math.random() * 60,
+        r: 1.1 + layer * 2.4,
+        vy: 18 + layer * 36,
+        vx: (Math.random() - 0.5) * 14,
+        ph: Math.random() * TAU,
+        a: 0.35 + layer * 0.52
       };
     }
 
-    function slot(k, sh) {
-      var off = slotOffset(k, sh);
-      return {
-        x: cx + off.fx * S,
-        y: cy + off.fy * S
-      };
-    }
-
-    function mk(o) {
-      return Object.assign(
-        {
-          bump: 0,
-          kick: 0,
-          rot: (Math.random() - 0.5) * 0.5,
-          ph: Math.random() * TAU,
-          bend: (Math.random() - 0.5) * 2,
-          sz: 0.9 + Math.random() * 0.25,
-          sh: 1,
-          gs: -99,
-          d: 0,
-          u: 0.5,
-          v: 0.3,
-          moved: 0
-        },
-        o
-      );
-    }
-
-    function getFlowerNormOffset(f) {
-      if (f.fx !== undefined && f.fy !== undefined) {
-        return { fx: f.fx, fy: f.fy };
+    function syncSnowPool(desired) {
+      while (SNOW.length < desired) {
+        SNOW.push(initSnowFlake(true));
       }
-      return slotOffset(f.k, f.sh);
+      if (SNOW.length > desired) {
+        SNOW.length = desired;
+      }
     }
 
-    function layout(snap) {
+    function layout() {
       W = global.innerWidth;
       H = global.innerHeight;
       D = Math.min(global.devicePixelRatio || 1, 2);
@@ -137,713 +121,578 @@
       canvas.style.width = W + 'px';
       canvas.style.height = H + 'px';
 
-      var topMargin = Math.max(76, Math.min(104, H * 0.14));
-      var bottomReserved = VIEW ? 78 : Math.min(180, Math.max(134, H * 0.24));
-      var availH = Math.max(110, H - topMargin - bottomReserved);
+      var compactH = H < 500;
+      var narrowW = W <= 540;
+      var dockEl = document.getElementById('dock');
+      var dockH = !VIEW && dockEl && !dockEl.hidden ? dockEl.offsetHeight : 0;
 
-      S = Math.min(W * 0.92, availH * 0.82);
+      var topMargin = compactH ? 42 : Math.max(narrowW ? 92 : 78, Math.min(114, H * 0.15));
+      var bottomReserved = VIEW
+        ? (compactH ? 48 : 78)
+        : Math.max(dockH ? dockH + 18 : 0, compactH ? 124 : Math.min(220, Math.max(158, H * 0.28)));
+      var availH = Math.max(140, H - topMargin - bottomReserved);
 
-      /* Ensure even wide-screen arrangements fit comfortably inside narrow viewports. */
-      var maxAbsFx = 0.36;
-      var minFy = -0.32;
-      var maxFy = 0.22;
-      for (var i = 0; i < FL.length; i++) {
-        var f = FL[i];
-        var off = getFlowerNormOffset(f);
-        var pad = 0.125 * f.sz * f.sh;
-        maxAbsFx = Math.max(maxAbsFx, Math.abs(off.fx) + pad);
-        minFy = Math.min(minFy, off.fy - pad);
-        maxFy = Math.max(maxFy, off.fy + pad);
-      }
-
-      if (maxAbsFx * S > W * 0.47) {
-        S = Math.max(90, (W * 0.47) / maxAbsFx);
-      }
-      var neededV = (maxFy - minFy) * S + S * 0.42;
-      if (neededV > availH) {
-        S = Math.max(90, (availH / neededV) * S);
-      }
+      /* Tree spans roughly 0.99 * S vertically (-0.54 star top .. +0.45 snow/gifts) and 0.92 * S wide. */
+      S = Math.min(W * 0.94, availH * 0.96);
+      S = Math.max(130, S);
 
       cx = W / 2;
-      var minCy = topMargin + (-minFy) * S + 6;
-      var maxCy = H - bottomReserved - S * 0.56;
-      cy = cl(topMargin + availH * 0.42, minCy, Math.max(minCy, maxCy));
-      B = {
-        x: cx,
-        y: Math.min(H - bottomReserved - S * 0.14, cy + Math.max(S * 0.54, maxFy * S + S * 0.2))
+      var minCy = topMargin + S * 0.54;
+      var maxCy = H - bottomReserved - S * 0.44;
+      cy = cl(topMargin + availH * 0.53, minCy, Math.max(minCy, maxCy));
+
+      starX = cx;
+      starY = cy - S * 0.485;
+      starR = Math.max(15, S * 0.068);
+
+      ORN.forEach(function (o) {
+        var coords = CFG.getSlotCoords(o.slot);
+        if (coords) {
+          o.x = cx + coords.fx * S;
+          o.y = cy + coords.fy * S;
+        }
+      });
+
+      if (cb.onStarLayout) {
+        cb.onStarLayout({ x: starX, y: starY, r: starR });
+      }
+    }
+
+    function mkOrnament(raw, idx) {
+      var type = raw[0];
+      var ci = raw[1];
+      var slot = raw[2];
+      var scale = raw[3] || 1;
+      var note = raw[4] ? Object.assign({}, raw[4]) : null;
+      var coords = CFG.getSlotCoords(slot) || { fx: 0, fy: 0 };
+      return {
+        type: type,
+        ci: ci,
+        c: PAL[ci] || PAL[0],
+        slot: slot,
+        scale: scale,
+        note: note,
+        read: false,
+        x: cx + coords.fx * S,
+        y: cy + coords.fy * S,
+        ph: (idx * 1.37) % TAU,
+        bump: 0,
+        kick: 0,
+        appear: 1
       };
-      G = H * 0.92;
-
-      FL.forEach(function (fl) {
-        var target;
-        if (fl.moved || fl.fx !== undefined) {
-          fl.tx = cx + fl.fx * S;
-          fl.ty = cy + fl.fy * S;
-        } else {
-          target = slot(fl.k, fl.sh);
-          fl.tx = target.x;
-          fl.ty = target.y;
-        }
-        if (snap || fl.ax === undefined) {
-          fl.ax = fl.tx;
-          fl.ay = fl.ty;
-        }
-      });
     }
 
-    function jumpToBloomed() {
-      T0 = performance.now() - 10000;
-      tn = 10;
-      wrapDone = 1;
-      if (cb.onIntroDone) cb.onIntroDone();
-    }
-
-    function loadDefaults() {
-      FL.length = 0;
+    function loadOrnaments(list, startDimmed) {
+      ORN.length = 0;
       P.length = 0;
-      SC = null;
-      selectedFlower = null;
-      CFG.DEFAULT_BOUQUET.forEach(function (s, i) {
-        FL.push(
-          mk({
-            type: s[0],
-            c: PAL[s[1]],
-            ci: s[1],
-            k: i,
-            u: 0.08 + 0.84 * ((i * 0.618) % 1),
-            v: 0.2 + Math.random() * 0.25,
-            d: 0.3 + i * 0.32,
-            gs: 5.2
-          })
-        );
-      });
-      resetIntro();
-      layout(true);
-      notifyChange();
-    }
-
-    function loadFlowers(list, instant) {
-      FL.length = 0;
-      P.length = 0;
-      SC = null;
-      selectedFlower = null;
-      var count = Math.min(list.length, LIMITS.MAX_FLOWERS);
+      selectedOrn = null;
+      var count = Math.min(list.length, LIMITS.MAX_ORNAMENTS);
       for (var i = 0; i < count; i++) {
-        var a = list[i];
-        var type = a[0];
-        var ci = a[1];
-        FL.push(
-          mk({
-            type: type,
-            ci: ci,
-            c: PAL[ci] || PAL[0],
-            k: i,
-            fx: a[2],
-            fy: a[3],
-            moved: 1,
-            sh: a[4],
-            sz: a[5],
-            rot: a[6],
-            bend: a[7],
-            note: a[8] || null,
-            u: 0.08 + 0.84 * ((i * 0.618) % 1),
-            v: 0.2 + Math.random() * 0.25,
-            d: instant ? -10 : 0.3 + i * Math.min(0.32, 4 / Math.max(1, count)),
-            gs: instant ? -10 : 5.2
-          })
-        );
+        ORN.push(mkOrnament(list[i], i));
       }
-      if (instant || reducedMotion) {
-        jumpToBloomed();
+
+      if (startDimmed && !reducedMotion) {
+        introState = 'waiting';
+        litProgress = 0;
       } else {
-        resetIntro();
+        introState = 'lit';
+        litProgress = 1;
       }
-      layout(true);
-      notifyChange();
+
+      layout();
+      notifyChange(false);
     }
 
-    function resetIntro() {
-      wrapDone = 0;
+    function loadDefaults(startDimmed) {
+      loadOrnaments(CFG.DEFAULT_ORNAMENTS, startDimmed);
+    }
+
+    function igniteTree() {
+      if (introState !== 'waiting') return;
       if (reducedMotion) {
-        jumpToBloomed();
-      } else {
-        T0 = performance.now();
-        tn = 0;
+        introState = 'lit';
+        litProgress = 1;
+        if (cb.onIgnite) cb.onIgnite();
+        if (cb.onIntroDone) cb.onIntroDone();
+        return;
       }
+      introState = 'lighting';
+      litStart = performance.now();
+      spark(cx, cy - S * 0.1, 22);
+      if (cb.onIgnite) cb.onIgnite();
     }
 
-    function exportFlowers() {
-      return FL.map(function (f) {
-        var off = getFlowerNormOffset(f);
-        var row = [
-          f.type,
-          f.ci,
-          +off.fx.toFixed(3),
-          +off.fy.toFixed(3),
-          +f.sh.toFixed(2),
-          +f.sz.toFixed(2),
-          +f.rot.toFixed(2),
-          +f.bend.toFixed(2)
-        ];
-        if (f.note) row.push(Object.assign({}, f.note));
+    function exportOrnaments() {
+      return ORN.map(function (o) {
+        var row = [o.type, o.ci, o.slot, +o.scale.toFixed(2)];
+        if (o.note && (o.note.t || o.note.i)) {
+          row.push(Object.assign({}, o.note));
+        }
         return row;
       });
     }
 
-    function burst(x, y, c, n) {
-      if (reducedMotion) {
-        spark(x, y, Math.min(4, n));
-        return;
+    function findFreeSlot(isGift) {
+      var used = Object.create(null);
+      ORN.forEach(function (o) {
+        used[o.slot] = true;
+      });
+      var start = isGift ? CFG.CANOPY_COUNT : 0;
+      var end = isGift ? CFG.TOTAL_SLOTS : CFG.CANOPY_COUNT;
+      for (var s = start; s < end; s++) {
+        if (!used[s]) return s;
       }
-      for (var i = 0; i < n; i++) {
-        var a = Math.random() * TAU;
-        var s = 80 + Math.random() * 180;
-        P.push({
-          t: 'p',
-          x: x,
-          y: y,
-          vx: Math.cos(a) * s,
-          vy: Math.sin(a) * s - 60,
-          r: Math.random() * 6,
-          vr: (Math.random() - 0.5) * 8,
-          s: 5 + Math.random() * 6,
-          life: 1.6 + Math.random(),
-          g: 200,
-          col: Math.random() < 0.5 ? c[0] : c[1]
+      return -1;
+    }
+
+    function addOrnament(typeId, colorIndex) {
+      if (ORN.length >= LIMITS.MAX_ORNAMENTS) return { ok: false, reason: 'max' };
+      var typeDef = CFG.TYPE_MAP[typeId];
+      if (!typeDef) return { ok: false, reason: 'type' };
+
+      var slot = findFreeSlot(!!typeDef.baseOnly);
+      if (slot === -1) {
+        return { ok: false, reason: typeDef.baseOnly ? 'base_full' : 'canopy_full' };
+      }
+
+      var item = mkOrnament([typeId, colorIndex, slot, 1.0], ORN.length);
+      if (!reducedMotion) item.bump = 0.25;
+      ORN.push(item);
+      selectedOrn = item;
+      layout();
+      spark(item.x, item.y, 12);
+      notifyChange(true);
+      return { ok: true };
+    }
+
+    function removeSelected() {
+      if (!selectedOrn) return false;
+      var idx = ORN.indexOf(selectedOrn);
+      if (idx === -1) {
+        selectedOrn = null;
+        notifyChange(false);
+        return false;
+      }
+      var x = selectedOrn.x;
+      var y = selectedOrn.y;
+      ORN.splice(idx, 1);
+      selectedOrn = ORN.length ? ORN[Math.min(idx, ORN.length - 1)] : null;
+      spark(x, y, 14);
+      notifyChange(true);
+      return true;
+    }
+
+    function clearAll() {
+      if (ORN.length === 0) return;
+      ORN.length = 0;
+      selectedOrn = null;
+      notifyChange(true);
+    }
+
+    function rearrange() {
+      if (ORN.length === 0) return;
+      var canopySlots = [];
+      for (var c = 0; c < CFG.CANOPY_COUNT; c++) canopySlots.push(c);
+      canopySlots.sort(function () { return Math.random() - 0.5; });
+
+      var baseSlots = [];
+      for (var b = CFG.CANOPY_COUNT; b < CFG.TOTAL_SLOTS; b++) baseSlots.push(b);
+      baseSlots.sort(function () { return Math.random() - 0.5; });
+
+      var ci = 0;
+      var bi = 0;
+      ORN.forEach(function (o) {
+        var isGift = o.type === 'gift';
+        o.slot = isGift ? baseSlots[bi++] : canopySlots[ci++];
+        if (!reducedMotion) {
+          o.bump = 0.2;
+          o.kick = 0.8;
+        }
+      });
+      layout();
+      if (!reducedMotion) {
+        ORN.forEach(function (o) {
+          spark(o.x, o.y, 3);
         });
       }
-      spark(x, y, 10);
+      notifyChange(true);
     }
 
     function spark(x, y, n) {
       if (reducedMotion && n > 6) n = 4;
       for (var i = 0; i < n; i++) {
         var a = Math.random() * TAU;
-        var s = reducedMotion ? 10 + Math.random() * 25 : 30 + Math.random() * 120;
+        var spd = reducedMotion ? 10 + Math.random() * 20 : 28 + Math.random() * 110;
         P.push({
           t: 's',
           x: x,
           y: y,
-          vx: Math.cos(a) * s,
-          vy: Math.sin(a) * s,
-          life: 0.6 + Math.random() * 0.6,
-          l0: 1.2,
-          s: 2 + Math.random() * 3,
-          g: 0,
-          r: 0,
-          vr: 0
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: 0.55 + Math.random() * 0.55,
+          s: 2 + Math.random() * 3.2
         });
       }
     }
 
-    function shower() {
+    function snowShower() {
       if (reducedMotion) return;
-      for (var i = 0; i < 46; i++) {
-        var c = PAL[i % PAL.length];
-        P.push({
-          t: 'p',
-          x: Math.random() * W,
-          y: -20 - Math.random() * H * 0.4,
-          vx: (Math.random() - 0.5) * 40,
-          vy: 60 + Math.random() * 80,
-          r: Math.random() * 6,
-          vr: (Math.random() - 0.5) * 4,
-          s: 5 + Math.random() * 6,
-          life: 9,
-          g: 6,
-          col: c[Math.random() < 0.5 ? 0 : 1]
-        });
+      for (var i = 0; i < 38; i++) {
+        var fl = initSnowFlake(false);
+        fl.y = -10 - Math.random() * H * 0.25;
+        fl.vy *= 1.45;
+        SNOW.push(fl);
+      }
+      spark(starX, starY, 18);
+    }
+
+    function triggerCelebration() {
+      if (reducedMotion) return;
+      celebrationBoost = 1;
+      spark(starX, starY, 34);
+      spark(cx, cy, 24);
+      snowShower();
+    }
+
+    function sparkleRandom() {
+      if (reducedMotion) return;
+      for (var i = 0; i < 3; i++) {
+        setTimeout(function () {
+          spark(cx + (Math.random() - 0.5) * S * 0.6, cy + (Math.random() - 0.5) * S * 0.6, 10);
+        }, i * 240);
       }
     }
 
-    function nextSlotIndex() {
+    function ornamentRadius(o) {
+      return Math.max(12, S * 0.044 * o.scale);
+    }
+
+    /* Drag & slot snapping state. */
+    var drag = null;
+    var moved = 0;
+    var sx0 = 0;
+    var sy0 = 0;
+    var dragX = 0;
+    var dragY = 0;
+    var hoverSlot = -1;
+
+    function findNearestFreeSlot(px, py, isGift, currentSlot) {
       var used = Object.create(null);
-      FL.forEach(function (f) {
-        if (!f.moved) used[f.k] = true;
+      ORN.forEach(function (o) {
+        if (o.slot !== currentSlot) used[o.slot] = true;
       });
-      var k = 0;
-      while (used[k]) k++;
-      return k;
-    }
-
-    function addFlower(type, ci) {
-      if (FL.length >= LIMITS.MAX_FLOWERS) return false;
-      var k = nextSlotIndex();
-      var sh = Math.min(1, Math.pow(12 / (FL.length + 1), 0.35));
-      var off = slotOffset(k, sh);
-      var f = mk({
-        type: type,
-        c: PAL[ci] || PAL[0],
-        ci: ci,
-        k: k,
-        sh: sh,
-        fx: off.fx,
-        fy: off.fy,
-        moved: 0,
-        d: reducedMotion ? -10 : tn,
-        u: 0.08 + 0.84 * Math.random(),
-        v: 0.2 + Math.random() * 0.25
-      });
-      FL.push(f);
-      selectedFlower = f;
-      layout(false);
-      f.ax = f.tx;
-      f.ay = f.ty;
-      if (!reducedMotion) {
-        setTimeout(function () {
-          if (FL.indexOf(f) !== -1) {
-            spark(f.tx, f.ty, 14);
-          }
-        }, 1200);
-      }
-      notifyChange(true);
-      return true;
-    }
-
-    function removeSelected() {
-      if (!selectedFlower) return false;
-      var idx = FL.indexOf(selectedFlower);
-      if (idx === -1) {
-        selectedFlower = null;
-        notifyChange();
-        return false;
-      }
-      var hx = selectedFlower.hx || cx;
-      var hy = selectedFlower.hy || cy;
-      var col = selectedFlower.c;
-      FL.splice(idx, 1);
-      selectedFlower = FL.length ? FL[Math.min(idx, FL.length - 1)] : null;
-      burst(hx, hy, col, 10);
-      layout(false);
-      notifyChange(true);
-      return true;
-    }
-
-    function clearAll() {
-      if (FL.length === 0) return;
-      FL.length = 0;
-      P.length = 0;
-      SC = null;
-      selectedFlower = null;
-      layout(true);
-      notifyChange(true);
-    }
-
-    function rearrange() {
-      if (FL.length === 0) return;
-      var ks = FL.map(function (_, idx) {
-        return idx;
-      }).sort(function () {
-        return Math.random() - 0.5;
-      });
-      FL.forEach(function (f, i) {
-        f.k = ks[i];
-        f.sh = Math.min(1, Math.pow(12 / Math.max(1, FL.length), 0.35));
-        var off = slotOffset(f.k, f.sh);
-        f.fx = off.fx;
-        f.fy = off.fy;
-        f.moved = 0;
-        if (!reducedMotion) {
-          f.kick = 1;
-          f.bump = 0.2;
+      var start = isGift ? CFG.CANOPY_COUNT : 0;
+      var end = isGift ? CFG.TOTAL_SLOTS : CFG.CANOPY_COUNT;
+      var best = currentSlot;
+      var bestDist = Infinity;
+      for (var s = start; s < end; s++) {
+        if (used[s]) continue;
+        var coords = CFG.getSlotCoords(s);
+        var sx = cx + coords.fx * S;
+        var sy = cy + coords.fy * S;
+        var d = Math.hypot(px - sx, py - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
         }
+      }
+      return best;
+    }
+
+    function drawSlotHints(ctxRef) {
+      if (VIEW || !drag || !moved) return;
+      var isGift = drag.type === 'gift';
+      var used = Object.create(null);
+      ORN.forEach(function (o) {
+        if (o !== drag) used[o.slot] = true;
       });
-      layout(false);
-      if (!reducedMotion) {
-        setTimeout(function () {
-          FL.forEach(function (f) {
-            spark(f.tx, f.ty, 3);
-          });
-        }, 350);
+      var start = isGift ? CFG.CANOPY_COUNT : 0;
+      var end = isGift ? CFG.TOTAL_SLOTS : CFG.CANOPY_COUNT;
+
+      ctxRef.save();
+      for (var s = start; s < end; s++) {
+        if (used[s]) continue;
+        var coords = CFG.getSlotCoords(s);
+        var sx = cx + coords.fx * S;
+        var sy = cy + coords.fy * S;
+        var isHover = s === hoverSlot;
+        ctxRef.beginPath();
+        ctxRef.arc(sx, sy, isHover ? S * 0.036 : S * 0.02, 0, TAU);
+        ctxRef.fillStyle = isHover ? 'rgba(255, 226, 130, 0.36)' : 'rgba(255, 255, 255, 0.16)';
+        ctxRef.fill();
+        ctxRef.strokeStyle = isHover ? '#ffe48a' : 'rgba(255, 255, 255, 0.45)';
+        ctxRef.lineWidth = isHover ? 2 : 1;
+        ctxRef.stroke();
       }
-      notifyChange(true);
-    }
-
-    function scatter() {
-      if (FL.length === 0) return;
-      if (reducedMotion) {
-        rearrange();
-        return;
-      }
-      if (SC || !wrapDone) return;
-      SC = { t0: tn };
-      FL.forEach(function (f) {
-        f.u = 0.06 + 0.88 * Math.random();
-        f.v = 0.15 + Math.random() * 0.3;
-        f.kick = 0.8;
-        f.bump = 0.15;
-        spark(f.hx, f.hy, 3);
-      });
-    }
-
-    function sval(f, t) {
-      if (!SC) return 0;
-      var e = t - SC.t0;
-      var st = f.k * 0.04;
-      return ease(cl((e - st) / 1.4)) * (1 - ease(cl((e - 3.4 - st) / 1.7)));
-    }
-
-    function comp(f, t, dt) {
-      var gr = reducedMotion ? 1 : ease(cl((t - f.d) / 1.8));
-      f.s = reducedMotion ? 0 : sval(f, t);
-      var g = reducedMotion ? 1 : ease(cl((t - f.gs) / 2.4)) * (1 - f.s);
-
-      if (f.ax === undefined) {
-        f.ax = f.tx;
-        f.ay = f.ty;
-      }
-      var lerpRate = reducedMotion ? 1 : cl(dt * 6);
-      f.ax += (f.tx - f.ax) * lerpRate;
-      f.ay += (f.ty - f.ay) * lerpRate;
-
-      var sx = f.u * W;
-      var sy = G - f.v * H;
-      var bx = lerp(sx, B.x, g);
-      var by = lerp(G, B.y, g);
-      var hx = lerp(sx, f.ax, g);
-      var hy = lerp(sy, f.ay, g);
-
-      if (!reducedMotion) {
-        hx += (Math.sin(t * 1.3 + f.ph) * 5 + wind * 14) * gr;
-        var fa = Math.sin(f.s * Math.PI);
-        hx += fa * Math.cos(f.ph) * S * 0.18;
-        hy -= fa * S * 0.14;
-      }
-
-      f.gr = gr;
-      f.bx = bx;
-      f.by = by;
-      f.hx = bx + (hx - bx) * gr;
-      f.hy = by + (hy - by) * gr;
-      f.bl = reducedMotion ? 1 : eob(cl((gr - 0.65) / 0.35));
-      f.bump *= Math.pow(0.02, dt);
-      f.kick *= Math.pow(0.01, dt);
-      f.R = S * 0.105 * f.sz * f.sh * Math.max(f.bl, 0) * (1 + f.bump);
+      ctxRef.restore();
     }
 
     function frame(now) {
       var t = (now - T0) / 1000;
       var dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      tn = t;
 
-      if (SC && t - SC.t0 > 7) {
-        SC = null;
-        spark(cx, cy, 30);
+      /* Adaptive snow throttle when device drops below ~30 fps. */
+      avgDt = avgDt * 0.92 + dt * 0.08;
+      if (avgDt > 0.036 && snowTarget > 28) {
+        snowTarget = Math.max(28, snowTarget - 2);
+      } else if (avgDt < 0.024 && snowTarget < 78) {
+        snowTarget = Math.min(78, snowTarget + 1);
       }
-      wind += ((mxs - 0.5) * 2 - wind) * dt * 2;
+
+      if (introState === 'lighting') {
+        litProgress = cl((now - litStart) / 2100);
+        if (litProgress >= 1) {
+          introState = 'lit';
+          if (cb.onIntroDone) cb.onIntroDone();
+        }
+      }
+
+      if (celebrationBoost > 0) {
+        celebrationBoost = Math.max(0, celebrationBoost - dt * 0.25);
+      }
 
       ctx.setTransform(D, 0, 0, D, 0, 0);
       ctx.clearRect(0, 0, W, H);
 
-      /* Ambient soft bokeh circles. */
+      /* Ambient warm bokeh. */
       bok.forEach(function (b) {
-        var bx = (b.x + (reducedMotion ? 0 : Math.sin(t * b.s + b.p) * 0.04)) * W;
-        var by = (b.y + (reducedMotion ? 0 : Math.cos(t * b.s * 0.8 + b.p) * 0.04)) * H;
-        ctx.fillStyle = 'rgba(255,255,255,.16)';
+        var bx = (b.x + (reducedMotion ? 0 : Math.sin(t * b.s + b.p) * 0.035)) * W;
+        var by = (b.y + (reducedMotion ? 0 : Math.cos(t * b.s * 0.8 + b.p) * 0.035)) * H;
+        ctx.fillStyle = 'rgba(255, 236, 188, 0.075)';
         ctx.beginPath();
         ctx.arc(bx, by, b.r, 0, TAU);
         ctx.fill();
       });
 
-      if (!suppressed) {
-        if (FL.length > 0) {
-          var g0 = reducedMotion ? 0 : Math.max(1 - ease(cl((t - 5.2) / 2.4)), sAvg);
-          if (g0 > 0) {
-            var gg = ctx.createRadialGradient(cx, G, 0, cx, G, W * 0.6);
-            gg.addColorStop(0, 'rgba(120,190,120,' + 0.35 * g0 + ')');
-            gg.addColorStop(1, 'rgba(120,190,120,0)');
-            ctx.fillStyle = gg;
-            ctx.fillRect(0, G - W * 0.2, W, W * 0.6);
-          }
-
-          FL.forEach(function (f) {
-            comp(f, t, dt);
-          });
-          ORD = FL.slice().sort(function (a, b) {
-            return a.hy - b.hy;
-          });
-          var wa = reducedMotion ? 1 : ease(cl((t - 6.4) / 1.2));
-          sAvg = FL.reduce(function (acc, f) {
-            return acc + f.s;
-          }, 0) / FL.length;
-          var wrapAlpha = wa * (1 - cl(sAvg * 2.2));
-          var greeneryAccent = accentId === 'full' ? 'eucalyptus' : accentId;
-          FLW.drawGreenery(ctx, greeneryAccent, wrapAlpha, cx, cy, B, S, t);
-
-          ORD.forEach(function (f) {
-            FLW.drawStem(ctx, f, S);
-          });
-
-          FLW.drawWrap(ctx, wrapAlpha, cx, B, S, wrapId, ribbonId);
-
-          if (wa >= 1 && !wrapDone) {
-            wrapDone = 1;
-            if (!reducedMotion) spark(cx, cy, 30);
-            if (cb.onIntroDone) cb.onIntroDone();
-          }
-
-          ORD.forEach(function (f) {
-            if (f.R < 1) return;
+      /* Occasional shooting star across the winter sky. */
+      if (!reducedMotion && !suppressed) {
+        if (!SHOOT && t > nextShootAt) {
+          SHOOT = {
+            x: W * (0.15 + Math.random() * 0.55),
+            y: H * (0.06 + Math.random() * 0.2),
+            vx: 280 + Math.random() * 140,
+            vy: 95 + Math.random() * 65,
+            life: 0.75
+          };
+          nextShootAt = t + 7 + Math.random() * 9;
+        }
+        if (SHOOT) {
+          SHOOT.x += SHOOT.vx * dt;
+          SHOOT.y += SHOOT.vy * dt;
+          SHOOT.life -= dt;
+          if (SHOOT.life <= 0) {
+            SHOOT = null;
+          } else {
             ctx.save();
-            ctx.translate(f.hx, f.hy);
-            var wobble = reducedMotion
-              ? 0
-              : Math.sin(t * 1.1 + f.ph) * 0.05 +
-              f.kick * Math.sin(t * 18) * 0.25 +
-              Math.sin(f.s * Math.PI) * Math.sin(f.ph) * 1.4;
-            ctx.rotate(f.rot + wobble);
-
-            if (!VIEW && f === selectedFlower) {
-              ctx.save();
-              var selY = f.type === 'tulip' || f.type === 'lavender' ? -f.R * 0.28 : 0;
-              ctx.strokeStyle = 'rgba(224,87,125,0.75)';
-              ctx.lineWidth = 2.2;
-              ctx.setLineDash([4, 4]);
-              ctx.beginPath();
-              ctx.arc(0, selY, f.R * 1.22, 0, TAU);
-              ctx.stroke();
-              ctx.restore();
-            }
-
-            FLW.drawHead(ctx, f, f.R, f.bl, false);
-            ctx.restore();
-          });
-
-          /* Marks are drawn after all heads so neighbouring flowers never cover them. */
-          ORD.forEach(function (f) {
-            /* Noted flowers glow as soon as the bouquet has come together. */
-            if (f.R < 1 || !f.note) return;
-            if (wrapDone) {
-              var beat = reducedMotion ? 0.5 : (Math.sin(t * 2.6 + f.ph) + 1) * 0.5;
-              var gr1 = f.R * (1.7 + beat * 0.35);
-              var halo = ctx.createRadialGradient(f.hx, f.hy, f.R * 0.3, f.hx, f.hy, gr1);
-              halo.addColorStop(0, 'rgba(255,236,150,0)');
-              halo.addColorStop(0.5, 'rgba(255,222,110,' + (0.5 + beat * 0.35).toFixed(2) + ')');
-              halo.addColorStop(1, 'rgba(255,210,90,0)');
-              ctx.save();
-              ctx.fillStyle = halo;
-              ctx.beginPath();
-              ctx.arc(f.hx, f.hy, gr1, 0, TAU);
-              ctx.fill();
-              ctx.strokeStyle = 'rgba(255,248,205,' + (0.65 + beat * 0.35).toFixed(2) + ')';
-              ctx.lineWidth = 2.5;
-              ctx.shadowColor = '#ffcf4a';
-              ctx.shadowBlur = 14;
-              ctx.beginPath();
-              ctx.arc(f.hx, f.hy, f.R * 1.15, 0, TAU);
-              ctx.stroke();
-              ctx.restore();
-              if (!reducedMotion && Math.random() < dt * 2) {
-                spark(f.hx + (Math.random() - 0.5) * f.R * 2, f.hy + (Math.random() - 0.5) * f.R * 2, 1);
-              }
-            }
-
-            /* Small pulsing heart badge marks flowers that hide a note or photo. */
-            var mx = f.hx + f.R * 0.82;
-            var my = f.hy - f.R * 0.95;
-            var pulse = reducedMotion ? 0 : (Math.sin(t * 3 + f.ph) + 1) * 0.5;
-            ctx.save();
-            ctx.strokeStyle = 'rgba(224,87,125,' + (0.5 - pulse * 0.35).toFixed(2) + ')';
+            ctx.globalAlpha = cl(SHOOT.life * 1.6);
+            var sg = ctx.createLinearGradient(SHOOT.x, SHOOT.y, SHOOT.x - SHOOT.vx * 0.16, SHOOT.y - SHOOT.vy * 0.16);
+            sg.addColorStop(0, '#fffdf0');
+            sg.addColorStop(1, 'rgba(255, 240, 190, 0)');
+            ctx.strokeStyle = sg;
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(mx, my, 10 + pulse * 5, 0, TAU);
+            ctx.moveTo(SHOOT.x, SHOOT.y);
+            ctx.lineTo(SHOOT.x - SHOOT.vx * 0.16, SHOOT.y - SHOOT.vy * 0.16);
             ctx.stroke();
-            ctx.fillStyle = '#e0577d';
-            ctx.beginPath();
-            ctx.arc(mx, my, 10, 0, TAU);
-            ctx.fill();
-            ctx.fillStyle = '#fff';
-            ctx.font = '12px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('♥', mx, my + 0.5);
             ctx.restore();
-          });
-        } else {
-          ORD = [];
-          if (!wrapDone) {
-            wrapDone = 1;
-            if (cb.onIntroDone) cb.onIntroDone();
           }
-          FLW.drawWrap(ctx, 1, cx, B, S, wrapId, ribbonId);
-        }
-
-        if (!reducedMotion && t > 0.5 && Math.random() < dt * 2.2) {
-          var pc = PAL[Math.floor(Math.random() * PAL.length)];
-          P.push({
-            t: 'p',
-            x: Math.random() * W,
-            y: -12,
-            vx: (Math.random() - 0.5) * 30,
-            vy: 25 + Math.random() * 40,
-            r: Math.random() * 6,
-            vr: (Math.random() - 0.5) * 3,
-            s: 4 + Math.random() * 5,
-            life: 14,
-            g: 2,
-            col: pc[0],
-            a: 0.75
-          });
-        }
-
-        if (!reducedMotion && (accentId === 'glow' || accentId === 'full') && t > 0.4 && Math.random() < dt * 2.8) {
-          var isHeart = Math.random() < 0.35;
-          P.push({
-            t: isHeart ? 'h' : 'f',
-            x: cx + (Math.random() - 0.5) * Math.min(W * 0.78, S * 1.4),
-            y: B.y - Math.random() * S * 0.75,
-            vx: (Math.random() - 0.5) * 20,
-            vy: -(16 + Math.random() * 28),
-            r: Math.random() * TAU,
-            vr: (Math.random() - 0.5) * 1.5,
-            s: isHeart ? 5 + Math.random() * 4 : 3 + Math.random() * 3.5,
-            life: 3.4 + Math.random() * 2.4,
-            g: -3,
-            col: isHeart ? '#ff7ea5' : '#ffe896',
-            a: 0.85
-          });
         }
       }
 
-      for (var i = P.length - 1; i >= 0; i--) {
-        var p = P[i];
+      if (!suppressed) {
+        var litEase = ease(litProgress);
+        TREE.drawTree(ctx, treeId, cx, cy, S, D, litEase, celebrationBoost);
+        TREE.drawFairyLights(ctx, cx, cy, S, lightId, t, litEase, celebrationBoost, reducedMotion);
+
+        drawSlotHints(ctx);
+
+        var ornState = {
+          showProgress: VIEW,
+          litDone: introState === 'lit'
+        };
+
+        /* Draw ornaments sorted top-to-bottom (dragged item last). */
+        var ordered = ORN.slice().sort(function (a, b) {
+          if (a === drag && moved) return 1;
+          if (b === drag && moved) return -1;
+          return a.y - b.y;
+        });
+
+        ordered.forEach(function (o, idx) {
+          o.bump *= Math.pow(0.02, dt);
+          o.kick *= Math.pow(0.01, dt);
+
+          if (introState === 'waiting') {
+            o.appear = 0;
+          } else if (introState === 'lighting') {
+            var stagger = (idx / Math.max(1, ORN.length)) * 0.55;
+            o.appear = easeOutBack(cl((litProgress - stagger) / 0.42));
+          } else {
+            o.appear = 1;
+          }
+
+          var ox = o === drag && moved ? dragX : o.x;
+          var oy = o === drag && moved ? dragY : o.y;
+          var r = ornamentRadius(o);
+          TREE.drawOrnament(ctx, o, ox, oy, r, t, ornState, !VIEW && o === selectedOrn, reducedMotion);
+        });
+
+        /* Draw top star above tree apex. */
+        var effectiveStarState = introState === 'waiting' ? 'locked' : starState;
+        TREE.drawTopStar(ctx, starX, starY, starR, effectiveStarState, t, litEase, reducedMotion);
+      }
+
+      /* Multi-layer snow. */
+      if (snowEnabled && !suppressed && !reducedMotion) {
+        var activeCount = introState === 'waiting' ? Math.round(snowTarget * 0.35) : snowTarget;
+        if (celebrationBoost > 0.1) activeCount = Math.min(115, activeCount + 28);
+        syncSnowPool(activeCount);
+        for (var si = 0; si < SNOW.length; si++) {
+          var fl = SNOW[si];
+          fl.y += fl.vy * dt;
+          fl.x += fl.vx * dt + Math.sin(t * 1.4 + fl.ph) * 8 * dt;
+          if (fl.y > H + 12) {
+            SNOW[si] = initSnowFlake(false);
+            continue;
+          }
+          if (fl.x < -12) fl.x = W + 10;
+          if (fl.x > W + 12) fl.x = -10;
+          ctx.fillStyle = 'rgba(255, 255, 255, ' + fl.a.toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(fl.x, fl.y, fl.r, 0, TAU);
+          ctx.fill();
+        }
+      } else if (SNOW.length > 0) {
+        SNOW.length = 0;
+      }
+
+      /* Sparkle particles. */
+      for (var pi = P.length - 1; pi >= 0; pi--) {
+        var p = P[pi];
         p.life -= dt;
-        p.vy += p.g * dt;
-        p.vx *= 0.995;
-        p.x += p.vx * dt + (p.t === 'p' ? Math.sin(t * 2 + p.r) * 0.4 : p.t === 'f' || p.t === 'h' ? Math.sin(t * 2.4 + p.r) * 0.5 : 0);
+        p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.r += p.vr * dt;
-        if (p.life <= 0 || p.y > H + 30 || p.y < -40) {
-          P.splice(i, 1);
+        if (p.life <= 0) {
+          P.splice(pi, 1);
           continue;
         }
-        var al = Math.min(1, p.life * 1.2) * (p.a || 1);
-        ctx.globalAlpha = al;
-        if (p.t === 'p') {
-          ctx.fillStyle = p.col;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, p.s, p.s * 0.55, p.r, 0, TAU);
-          ctx.fill();
-        } else if (p.t === 'f') {
-          var fg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.s * 2.6);
-          fg.addColorStop(0, '#fff7c2');
-          fg.addColorStop(0.45, 'rgba(255,232,150,0.55)');
-          fg.addColorStop(1, 'rgba(255,232,150,0)');
-          ctx.fillStyle = fg;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.s * 2.6, 0, TAU);
-          ctx.fill();
-        } else if (p.t === 'h') {
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          var hs = p.s;
-          ctx.fillStyle = p.col;
-          ctx.beginPath();
-          ctx.moveTo(0, hs * 0.35);
-          ctx.bezierCurveTo(-hs * 0.9, -hs * 0.35, -hs * 0.5, -hs * 1.05, 0, -hs * 0.4);
-          ctx.bezierCurveTo(hs * 0.5, -hs * 1.05, hs * 0.9, -hs * 0.35, 0, hs * 0.35);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          ctx.strokeStyle = '#fff2b8';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(p.x - p.s, p.y);
-          ctx.lineTo(p.x + p.s, p.y);
-          ctx.moveTo(p.x, p.y - p.s);
-          ctx.lineTo(p.x, p.y + p.s);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
+        ctx.save();
+        ctx.globalAlpha = cl(p.life * 1.4);
+        ctx.strokeStyle = '#fff3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.s, p.y);
+        ctx.lineTo(p.x + p.s, p.y);
+        ctx.moveTo(p.x, p.y - p.s);
+        ctx.lineTo(p.x, p.y + p.s);
+        ctx.stroke();
+        ctx.restore();
       }
 
       global.requestAnimationFrame(frame);
     }
 
-    function hitTest(p) {
-      /* A glowing flower wins over any flower overlapping it. */
-      if (VIEW && wrapDone) {
-        for (var n = ORD.length - 1; n >= 0; n--) {
-          var nf = ORD[n];
-          if (nf.note && nf.R > 4 && Math.hypot(p.x - nf.hx, p.y - nf.hy) < nf.R * 1.15) return nf;
-        }
-      }
-      for (var i = ORD.length - 1; i >= 0; i--) {
-        var f = ORD[i];
-        var offY = f.type === 'tulip' ? f.R * 0.2 : f.type === 'lavender' ? f.R * 0.35 : 0;
-        if (f.R > 4 && Math.hypot(p.x - f.hx, p.y - (f.hy - offY)) < f.R * 1.08) {
-          return f;
+    function hitStar(p) {
+      return Math.hypot(p.x - starX, p.y - starY) <= Math.max(24, starR * 1.45);
+    }
+
+    function hitTestOrnament(p) {
+      for (var i = ORN.length - 1; i >= 0; i--) {
+        var o = ORN[i];
+        if (o.appear < 0.3) continue;
+        var hitR = Math.max(22, ornamentRadius(o) * 1.32);
+        if (Math.hypot(p.x - o.x, p.y - o.y) <= hitR) {
+          return o;
         }
       }
       return null;
     }
 
-    var drag = null;
-    var moved = 0;
-    var sx0 = 0;
-    var sy0 = 0;
-
     canvas.addEventListener('pointerdown', function (e) {
       if (suppressed) return;
       var p = { x: e.clientX, y: e.clientY };
-      drag = hitTest(p);
+
+      if (introState === 'waiting') {
+        igniteTree();
+        return;
+      }
+
+      if (hitStar(p)) {
+        if (cb.onStarTap) cb.onStarTap();
+        return;
+      }
+
+      drag = hitTestOrnament(p);
       moved = 0;
       sx0 = p.x;
       sy0 = p.y;
+      dragX = p.x;
+      dragY = p.y;
+      hoverSlot = drag ? drag.slot : -1;
+
       if (drag) {
         if (!VIEW) {
-          selectedFlower = drag;
-          notifyChange();
+          selectedOrn = drag;
+          notifyChange(false);
         }
         if (canvas.setPointerCapture) {
           try {
             canvas.setPointerCapture(e.pointerId);
           } catch (_) { }
         }
-      } else if (!VIEW && selectedFlower) {
-        selectedFlower = null;
-        notifyChange();
+      } else if (!VIEW && selectedOrn) {
+        selectedOrn = null;
+        notifyChange(false);
       }
     });
 
     canvas.addEventListener('pointermove', function (e) {
       if (suppressed) return;
       var p = { x: e.clientX, y: e.clientY };
-      mxs = W ? p.x / W : 0.5;
+
+      if (introState === 'waiting') {
+        canvas.style.cursor = 'pointer';
+        return;
+      }
+
       if (drag) {
         if (!VIEW && Math.hypot(p.x - sx0, p.y - sy0) > 8) moved = 1;
         if (moved) {
-          var fx = cl((p.x - cx) / S, LIMITS.DRAG_FX_MIN, LIMITS.DRAG_FX_MAX);
-          var fy = cl((p.y - cy) / S, LIMITS.DRAG_FY_MIN, LIMITS.DRAG_FY_MAX);
-          drag.fx = fx;
-          drag.fy = fy;
-          drag.moved = 1;
-          drag.tx = cx + fx * S;
-          drag.ty = cy + fy * S;
+          dragX = p.x;
+          dragY = p.y;
+          hoverSlot = findNearestFreeSlot(p.x, p.y, drag.type === 'gift', drag.slot);
           canvas.style.cursor = 'grabbing';
         }
       } else {
-        canvas.style.cursor = hitTest(p) ? (VIEW ? 'pointer' : 'grab') : 'default';
+        var overInteractive = hitStar(p) || hitTestOrnament(p);
+        canvas.style.cursor = overInteractive ? (VIEW ? 'pointer' : 'grab') : 'default';
       }
     });
 
     function endDrag() {
       if (drag) {
-        if (!moved) {
-          burst(drag.hx, drag.hy, drag.c, 16);
+        if (moved && !VIEW) {
+          if (hoverSlot >= 0 && hoverSlot !== drag.slot) {
+            drag.slot = hoverSlot;
+            layout();
+          }
+          if (!reducedMotion) drag.bump = 0.22;
+          notifyChange(true);
+        } else {
+          spark(drag.x, drag.y, 12);
           if (!reducedMotion) {
-            drag.bump = 0.35;
+            drag.bump = 0.28;
             drag.kick = 1;
           }
-          if (cb.onFlowerTap) {
-            cb.onFlowerTap(drag);
+          if (cb.onOrnamentTap) {
+            cb.onOrnamentTap(drag);
           }
-        } else if (!VIEW) {
-          notifyChange(true);
         }
       }
       drag = null;
+      moved = 0;
+      hoverSlot = -1;
       canvas.style.cursor = 'default';
     }
 
@@ -852,12 +701,9 @@
 
     var relayoutTimer = null;
     function scheduleLayout() {
-      layout(true);
-      /* iOS reports stale sizes right after rotation / toolbar changes; re-measure shortly after. */
+      layout();
       clearTimeout(relayoutTimer);
-      relayoutTimer = setTimeout(function () {
-        layout(true);
-      }, 250);
+      relayoutTimer = setTimeout(layout, 240);
     }
     global.addEventListener('resize', scheduleLayout);
     global.addEventListener('orientationchange', scheduleLayout);
@@ -865,89 +711,116 @@
     function notifyChange(persist) {
       if (cb.onChange) {
         cb.onChange({
-          count: FL.length,
-          hasSelection: !!selectedFlower,
+          count: ORN.length,
+          hasSelection: !!selectedOrn,
           persist: !!persist
         });
       }
     }
 
-    function setView(v) {
-      VIEW = !!v;
-      if (VIEW) selectedFlower = null;
-      layout(true);
-      notifyChange();
+    function getProgress() {
+      var totalNotes = 0;
+      var readNotes = 0;
+      ORN.forEach(function (o) {
+        if (o.note) {
+          totalNotes++;
+          if (o.read) readNotes++;
+        }
+      });
+      return { totalNotes: totalNotes, readNotes: readNotes };
     }
 
-    function setSuppressed(s) {
-      suppressed = !!s;
-      canvas.style.cursor = 'default';
-    }
-
-    function sparkleRandom() {
-      if (reducedMotion) return;
-      for (var i = 0; i < 3; i++) {
-        setTimeout(function () {
-          spark(Math.random() * W, Math.random() * H * 0.6, 8);
-        }, i * 250);
-      }
-    }
-
-    layout(true);
+    layout();
     global.requestAnimationFrame(frame);
 
     return {
       loadDefaults: loadDefaults,
-      loadFlowers: loadFlowers,
-      exportFlowers: exportFlowers,
-      addFlower: addFlower,
+      loadOrnaments: loadOrnaments,
+      exportOrnaments: exportOrnaments,
+      addOrnament: addOrnament,
       removeSelected: removeSelected,
       clearAll: clearAll,
       rearrange: rearrange,
-      scatter: scatter,
-      shower: shower,
+      snowShower: snowShower,
       sparkleRandom: sparkleRandom,
-      setView: setView,
-      setSuppressed: setSuppressed,
-      getNoteCount: function () {
-        return FL.filter(function (f) {
-          return f.note;
-        }).length;
+      triggerCelebration: triggerCelebration,
+      igniteTree: igniteTree,
+      isWaitingForLight: function () {
+        return introState === 'waiting';
+      },
+      isIntroDone: function () {
+        return introState === 'lit';
+      },
+      setView: function (v) {
+        VIEW = !!v;
+        if (VIEW) selectedOrn = null;
+        scheduleLayout();
+        notifyChange(false);
+      },
+      setSuppressed: function (s) {
+        suppressed = !!s;
+        canvas.style.cursor = 'default';
       },
       setStyle: function (style) {
         if (!style) return;
-        if (style.wrap && CFG.WRAP_MAP && CFG.WRAP_MAP[style.wrap]) wrapId = style.wrap;
-        if (style.ribbon && CFG.RIBBON_MAP && CFG.RIBBON_MAP[style.ribbon]) ribbonId = style.ribbon;
-        if (style.accent && CFG.ACCENT_MAP && CFG.ACCENT_MAP[style.accent]) accentId = style.accent;
+        if (style.tree && CFG.TREE_MAP[style.tree]) treeId = style.tree;
+        if (style.light && CFG.LIGHT_MAP[style.light]) lightId = style.light;
       },
       getStyle: function () {
-        return { wrap: wrapId, ribbon: ribbonId, accent: accentId };
+        return { tree: treeId, light: lightId };
       },
-      relayout: function () {
-        layout(true);
+      setSnow: function (enabled) {
+        snowEnabled = !!enabled;
+        if (!snowEnabled) SNOW.length = 0;
+      },
+      isSnowEnabled: function () {
+        return snowEnabled;
+      },
+      setStarState: function (nextState) {
+        starState = nextState;
+      },
+      getStarState: function () {
+        return starState;
       },
       getCount: function () {
-        return FL.length;
+        return ORN.length;
+      },
+      getPhotoNoteCount: function () {
+        var n = 0;
+        ORN.forEach(function (o) {
+          if (o.note && o.note.i) n++;
+        });
+        return n;
       },
       hasSelection: function () {
-        return !!selectedFlower;
+        return !!selectedOrn;
       },
       getSelectedNote: function () {
-        return selectedFlower && selectedFlower.note ? Object.assign({}, selectedFlower.note) : null;
+        return selectedOrn && selectedOrn.note ? Object.assign({}, selectedOrn.note) : null;
       },
       setSelectedNote: function (note) {
-        if (!selectedFlower) return false;
-        selectedFlower.note = note || null;
+        if (!selectedOrn) return false;
+        selectedOrn.note = note || null;
+        selectedOrn.read = false;
         notifyChange(true);
         return true;
       },
-      isIntroDone: function () {
-        return !!wrapDone;
-      }
+      markRead: function (orn) {
+        if (!orn || !orn.note || orn.read) return false;
+        orn.read = true;
+        return true;
+      },
+      resetReadProgress: function () {
+        ORN.forEach(function (o) {
+          o.read = false;
+        });
+      },
+      getProgress: getProgress,
+      relayout: layout
     };
   }
 
-  global.BQ_SCENE = {
+  global.XT_SCENE = {
     create: createScene
   };
 })(window);

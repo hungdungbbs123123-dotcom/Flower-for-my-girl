@@ -1,8 +1,8 @@
-/* Envelope animation, grapheme-safe typewriter effect, letter viewer, and direct editor. */
+/* Envelope animation, grapheme-safe typewriter effect, secret lock prompt, letter viewer, and direct editor. */
 (function (global) {
   'use strict';
 
-  var CFG = global.BQ_CONFIG;
+  var CFG = global.XT_CONFIG;
   var LIMITS = CFG.LIMITS;
 
   /* Splits text into visual grapheme clusters so emoji and accented Vietnamese characters never flicker. */
@@ -63,6 +63,7 @@
 
     var data = Object.assign({ qq: '', qh: '' }, CFG.DEFAULT_LETTER);
     var timer = null;
+    var pullTimer = null;
     var openTimer = null;
     var isView = false;
     var unlocked = false;
@@ -77,6 +78,10 @@
       if (timer) {
         clearInterval(timer);
         timer = null;
+      }
+      if (pullTimer) {
+        clearTimeout(pullTimer);
+        pullTimer = null;
       }
       if (openTimer) {
         clearTimeout(openTimer);
@@ -119,7 +124,7 @@
         if (i >= clusters.length) {
           finish();
         }
-      }, 38);
+      }, 36);
 
       msgEl.onclick = finish;
     }
@@ -153,7 +158,7 @@
         return;
       }
       if (lockQ) {
-        lockQ.textContent = data.qq || 'Nhập mật khẩu để mở bức thư bí mật 🔒';
+        lockQ.textContent = data.qq || 'Nhập mật khẩu để mở bức thư Giáng sinh 🔒';
       }
       if (lockIn) lockIn.value = '';
       if (lockErr) lockErr.textContent = '';
@@ -200,7 +205,22 @@
       env.classList.add('open');
       if (opts.onEnvelopeOpen) opts.onEnvelopeOpen();
 
-      var delay = prefersReducedMotion() ? 50 : 900;
+      if (prefersReducedMotion()) {
+        openTimer = setTimeout(function () {
+          env.classList.add('done');
+          if (isView && data.qh && !unlocked) {
+            showLockPrompt();
+          } else {
+            showLetterNow();
+          }
+        }, 50);
+        return;
+      }
+
+      pullTimer = setTimeout(function () {
+        env.classList.add('pull');
+      }, 360);
+
       openTimer = setTimeout(function () {
         env.classList.add('done');
         if (isView && data.qh && !unlocked) {
@@ -208,7 +228,7 @@
         } else {
           showLetterNow();
         }
-      }, delay);
+      }, 1080);
     };
 
     if (lockForm) {
@@ -220,12 +240,12 @@
           return;
         }
         var ans = lockIn ? lockIn.value : '';
-        var h = await global.BQ_SHARE.hashPassphrase(ans);
+        var h = await global.XT_SHARE.hashPassphrase(ans);
         if (h && h === data.qh) {
           unlocked = true;
           showLetterNow();
         } else {
-          if (lockErr) lockErr.textContent = 'Chưa đúng rồi, thử lại nhé 💭';
+          if (lockErr) lockErr.textContent = 'Chưa đúng rồi, thử lại nhé ❄️';
           if (lockBox) {
             lockBox.classList.remove('shake');
             void lockBox.offsetWidth;
@@ -277,7 +297,7 @@
       var rawPass = ipass ? ipass.value : '';
       var qh = data.qh || '';
       if (rawPass.trim()) {
-        qh = await global.BQ_SHARE.hashPassphrase(rawPass);
+        qh = await global.XT_SHARE.hashPassphrase(rawPass);
       } else if (!qh) {
         qq = '';
       }
@@ -320,7 +340,7 @@
     };
   }
 
-  global.BQ_LETTER = {
+  global.XT_LETTER = {
     create: createLetterController,
     splitGraphemes: splitGraphemes
   };
