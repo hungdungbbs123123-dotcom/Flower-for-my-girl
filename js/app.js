@@ -18,7 +18,11 @@
     var curLight = 'warm';
     var curStarGuard = 1;
     var curMusicUrl = '';
-    var localAudioBlobUrl = null;
+    var curClipStart = 0;
+    var curClipEnd = 0;
+    var lastMusicState = { playing: false };
+    var sessionMedia = Object.create(null); /* path -> blob URL (this browser only) */
+    var localBlobs = Object.create(null); /* path -> File/Blob picked from this device */
     var mode = 'creator'; /* 'creator' | 'preview' | 'viewer' | 'error' */
     var routeSeq = 0;
     var toastTimer = null;
@@ -55,6 +59,28 @@
     var musicApplyBtn = $('music-apply');
     var musicFileInput = $('music-file');
     var countBadgeEl = $('orn-count');
+    var clipLine = $('clip-line');
+    var clipSummary = $('clip-summary');
+    var clipOpenBtn = $('clip-open');
+    var musicFileBox = $('music-file-box');
+    var musicFileMsg = $('music-file-msg');
+    var musicFileSave = $('music-file-save');
+    var clipModal = $('clip');
+    var clipSel = $('clip-sel');
+    var clipHead = $('clip-head');
+    var clipTotal = $('clip-total');
+    var clipLen = $('clip-len');
+    var clipStartIn = $('clip-start');
+    var clipEndIn = $('clip-end');
+    var clipStartVal = $('clip-start-val');
+    var clipEndVal = $('clip-end-val');
+    var clipStartNow = $('clip-start-now');
+    var clipEndNow = $('clip-end-now');
+    var clipPreviewBtn = $('clip-preview');
+    var clipResetBtn = $('clip-reset');
+    var clipCancelBtn = $('clip-cancel');
+    var clipDoneBtn = $('clip-done');
+    var shMusicWarn = $('sh-music-warn');
 
     var addBtns = [$('add-orn'), $('add-clr'), $('add-act')];
     var delBtn = $('del-orn');
@@ -316,8 +342,16 @@
     });
 
     var music = global.XT_MUSIC.create({
+      resolveSrc: function (u) {
+        return resolveLocalMedia(u);
+      },
+      onDuration: function (d) {
+        onMusicDuration(d);
+      },
       onStateChange: function (st) {
+        lastMusicState = st;
         updateMuteButton(st);
+        syncClipPreviewBtn();
       },
       onError: function (msg) {
         showToast(msg, 3800);
@@ -482,12 +516,77 @@
     }
 
     /* Photos picked from device: shrunk to JPEG, named assets/img/<name>.jpg, previewed locally this session. */
-    var sessionImages = Object.create(null);
+    var sessionImages = sessionMedia;
     var pendingPhoto = null;
     var savePhotoBtn = null;
 
+    /* Local (this-device) copies are used only while creating/previewing; recipients always load the real path. */
+    function resolveLocalMedia(src) {
+      if (mode === 'viewer') return src;
+      return sessionMedia[src] || src;
+    }
+
     function resolveImgSrc(src) {
-      return sessionImages[src] || src;
+      return resolveLocalMedia(src);
+    }
+
+    /* ---- IndexedDB: keep device-picked photos/music across reloads (creator only) ---- */
+    var LOCAL_DB = 'xt_local_media_v1';
+    var LOCAL_STORE = 'files';
+    var localRestored = false;
+
+    function openLocalDb() {
+      return new Promise(function (resolve, reject) {
+        if (!global.indexedDB) { reject(new Error('no idb')); return; }
+        var req;
+        try { req = global.indexedDB.open(LOCAL_DB, 1); } catch (e) { reject(e); return; }
+        req.onupgradeneeded = function () {
+          if (!req.result.objectStoreNames.contains(LOCAL_STORE)) req.result.createObjectStore(LOCAL_STORE);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+    }
+
+    function localPut(key, blob) {
+      return openLocalDb().then(function (db) {
+        return new Promise(function (resolve) {
+          try {
+            var tx = db.transaction(LOCAL_STORE, 'readwrite');
+            tx.objectStore(LOCAL_STORE).put(blob, key);
+            tx.oncomplete = function () { db.close(); resolve(true); };
+            tx.onerror = tx.onabort = function () { db.close(); resolve(false); };
+          } catch (_) { db.close(); resolve(false); }
+        });
+      }).catch(function () { return false; });
+    }
+
+    function restoreLocalMedia() {
+      if (localRestored) return;
+      localRestored = true;
+      var keep = Object.create(null);
+      scene.exportOrnaments().forEach(function (r) {
+        var n = r[4];
+        if (n && n.i) keep[n.i] = true;
+      });
+      if (curMusicUrl) keep[curMusicUrl] = true;
+      openLocalDb().then(function (db) {
+        var tx = db.transaction(LOCAL_STORE, 'readwrite');
+        var req = tx.objectStore(LOCAL_STORE).openCursor();
+        req.onsuccess = function () {
+          var cur = req.result;
+          if (!cur) return;
+          if (!keep[cur.key]) {
+            cur.delete();
+          } else if (cur.value && !sessionMedia[cur.key]) {
+            localBlobs[cur.key] = cur.value;
+            sessionMedia[cur.key] = URL.createObjectURL(cur.value);
+          }
+          cur.continue();
+        };
+        tx.oncomplete = function () { db.close(); updateClipUi(); };
+        tx.onerror = tx.onabort = function () { db.close(); };
+      }).catch(function () { });
     }
 
     function decodeViaImg(file) {
@@ -580,6 +679,16 @@
       ntPhotoMsg.parentNode.insertBefore(savePhotoBtn, ntPhotoMsg.nextSibling);
     }
 
+    function showLocalPhotoNotice(path) {
+      if (!path || !localBlobs[path] || !ntPhotoMsg) return;
+      ensureSavePhotoBtn();
+      var name = path.replace(/^assets\/img\//, '');
+      pendingPhoto = { blob: localBlobs[path], name: name };
+      ntPhotoMsg.textContent = 'Ảnh "' + name + '" đang lưu trên máy bạn. Bấm nút bên dưới để lưu file, rồi tải vào thư mục assets/img/ trên GitHub để người nhận xem được.';
+      ntPhotoMsg.hidden = false;
+      if (savePhotoBtn) savePhotoBtn.hidden = false;
+    }
+
     async function handlePickedPhoto(file) {
       ensureSavePhotoBtn();
       ntErr.hidden = true;
@@ -603,6 +712,8 @@
         var path = 'assets/img/' + name;
         sessionImages[path] = URL.createObjectURL(blob);
         pendingPhoto = { blob: blob, name: name };
+        localBlobs[path] = blob;
+        localPut(path, blob);
         ntImg.value = path;
         updateNotePreview();
         ntPhotoMsg.textContent = 'Đã thu nhỏ ảnh còn khoảng ' + Math.max(1, Math.round(blob.size / 1024)) +
@@ -726,6 +837,7 @@
         }
         ntErr.hidden = true;
         resetPhotoUi();
+        showLocalPhotoNotice(cur.i);
         updateNotePreview();
         ntModal.hidden = false;
         ntText.focus();
@@ -985,23 +1097,67 @@
       });
     }
 
+    /* ---- Music: URL / device file + clip (segment) picker ---- */
+    var AUDIO_EXTS = ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'opus', 'flac', 'webm'];
+    var MAX_AUDIO_BYTES = 40 * 1024 * 1024;
+    var clipDur = 0;
+    var clipDraft = { start: 0, end: 0 }; /* end = 0 means "to the end of the track" */
+    var clipPreviewing = false;
+    var clipProbeError = false;
+    var clipTimer = null;
+    var clipProbe = null;
+
+    function fmtTime(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      var m = Math.floor(sec / 60);
+      var r = sec % 60;
+      return m + ':' + (r < 10 ? '0' : '') + r;
+    }
+
+    function resetClip() {
+      curClipStart = 0;
+      curClipEnd = 0;
+      music.setClip(0, 0, false);
+    }
+
+    function updateClipUi() {
+      var hasSrc = curTrack === 'custom' && !!curMusicUrl;
+      if (clipLine) clipLine.hidden = !hasSrc;
+      if (clipSummary) {
+        clipSummary.textContent = curClipStart > 0 || curClipEnd > 0
+          ? 'Đang phát đoạn ' + fmtTime(curClipStart) + ' → ' + (curClipEnd > 0 ? fmtTime(curClipEnd) : 'hết bài')
+          : 'Đang dùng cả bài hát.';
+      }
+      var blob = hasSrc ? localBlobs[curMusicUrl] : null;
+      if (musicFileBox) musicFileBox.hidden = !blob;
+      if (blob && musicFileMsg) {
+        musicFileMsg.textContent = 'File từ máy được đặt tên "' + curMusicUrl + '". Bấm nút bên dưới để lưu file với đúng tên này, rồi tải vào thư mục assets/music/ trên GitHub — nếu không người nhận sẽ không nghe được nhạc.';
+      }
+    }
+
+    function slugFileName(name) {
+      var base = String(name || 'nhac').replace(/\.[^.]+$/, '');
+      var slug = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+      return slug || 'nhac';
+    }
+
     function applyCustomMusicUrl() {
       if (!musicUrlInput) return;
       var val = musicUrlInput.value.trim();
       if (!val) {
         curMusicUrl = '';
+        resetClip();
         music.setCustomUrl('', false);
-        showToast('Hãy dán link nhạc trực tiếp (https://...) nhé 🎵');
+        updateClipUi();
+        showToast('Hãy dán link nhạc trực tiếp (https://...) hoặc chọn file từ máy nhé 🎵');
         return;
       }
       if (!SHARE.isValidExternalAudioUrl(val)) {
-        showToast('Link cần bắt đầu bằng https:// hoặc http:// và tối đa 500 ký tự.');
+        showToast('Link cần bắt đầu bằng https:// (đuôi .mp3, .m4a, .ogg...) hoặc dạng assets/music/ten-file.mp3, tối đa 500 ký tự.', 3800);
         return;
       }
-      if (localAudioBlobUrl) {
-        URL.revokeObjectURL(localAudioBlobUrl);
-        localAudioBlobUrl = null;
-      }
+      if (val !== curMusicUrl) resetClip();
       curTrack = 'custom';
       curMusicUrl = val;
       music.setTrack('custom', false);
@@ -1009,6 +1165,37 @@
       markPickers();
       saveDraft();
       showToast('Đang thử phát nhạc từ link của bạn 🎵');
+    }
+
+    function handlePickedAudio(file) {
+      if (!file) return;
+      var m = /\.([a-z0-9]+)$/i.exec(file.name || '');
+      var ext = m ? m[1].toLowerCase() : '';
+      if (AUDIO_EXTS.indexOf(ext) === -1) {
+        showToast('Định dạng chưa hỗ trợ. Hãy chọn file .mp3, .m4a, .aac, .ogg, .wav, .opus, .flac hoặc .webm nhé.', 3800);
+        return;
+      }
+      if (file.size > MAX_AUDIO_BYTES) {
+        showToast('File nhạc quá lớn (trên 40 MB). Hãy nén nhỏ lại hoặc chọn file khác nhé.', 3800);
+        return;
+      }
+      var path = 'assets/music/' + slugFileName(file.name) + '.' + ext;
+      if (sessionMedia[path]) {
+        try { URL.revokeObjectURL(sessionMedia[path]); } catch (_) { }
+      }
+      sessionMedia[path] = URL.createObjectURL(file);
+      localBlobs[path] = file;
+      localPut(path, file);
+
+      resetClip();
+      curTrack = 'custom';
+      curMusicUrl = path;
+      if (musicUrlInput) musicUrlInput.value = path;
+      music.setCustomUrl(path, false);
+      music.setTrack('custom', true);
+      markPickers();
+      saveDraft();
+      showToast('Đã nhận file nhạc 🎧 Bấm "✂️ Chọn đoạn nhạc" để cắt đoạn bạn muốn, rồi lưu file lên assets/music/.', 4200);
     }
 
     if (musicApplyBtn) musicApplyBtn.onclick = applyCustomMusicUrl;
@@ -1023,16 +1210,207 @@
     if (musicFileInput) {
       musicFileInput.addEventListener('change', function () {
         var file = musicFileInput.files && musicFileInput.files[0];
-        if (!file) return;
-        if (localAudioBlobUrl) URL.revokeObjectURL(localAudioBlobUrl);
-        localAudioBlobUrl = URL.createObjectURL(file);
-        curTrack = 'custom';
-        curMusicUrl = '';
-        if (musicUrlInput) musicUrlInput.value = '';
-        music.setTrack('custom', false);
-        music.setCustomUrl(localAudioBlobUrl, true);
-        markPickers();
-        showToast('Đang nghe thử file từ máy (lưu ý: cần link online để chia sẻ) 🎧', 3400);
+        musicFileInput.value = '';
+        handlePickedAudio(file);
+      });
+    }
+    if (musicFileSave) {
+      musicFileSave.onclick = function () {
+        var blob = localBlobs[curMusicUrl];
+        if (!blob) return;
+        var name = curMusicUrl.replace(/^assets\/music\//, '');
+        saveBlob(blob, name, blob.type || 'audio/mpeg').then(function () {
+          showToast('Đã lưu ' + name + ' — nhớ tải file này lên assets/music/ trên GitHub nhé 📁', 4000);
+        });
+      };
+    }
+
+    /* ---- Clip picker modal ---- */
+    function clipMax() {
+      return Math.min(Math.floor(clipDur) || 0, 3600);
+    }
+
+    function clipEndOrMax() {
+      var mx = clipMax();
+      return clipDraft.end > 0 ? Math.min(clipDraft.end, mx) : mx;
+    }
+
+    function renderClipModal() {
+      var mx = clipMax();
+      var end = clipEndOrMax();
+      var ready = mx > 1;
+      clipStartIn.disabled = clipEndIn.disabled = !ready;
+      clipStartNow.disabled = clipEndNow.disabled = !ready;
+      clipPreviewBtn.disabled = clipResetBtn.disabled = !ready;
+      clipStartIn.max = String(mx);
+      clipEndIn.max = String(mx);
+      clipStartIn.value = String(clipDraft.start);
+      clipEndIn.value = String(end);
+      clipStartVal.textContent = fmtTime(clipDraft.start);
+      clipEndVal.textContent = clipDraft.end > 0 && clipDraft.end < mx ? fmtTime(clipDraft.end) : 'Hết bài';
+      if (ready) {
+        clipTotal.textContent = 'Độ dài bài: ' + fmtTime(clipDur);
+        clipLen.textContent = 'Đoạn chọn: ' + fmtTime(Math.max(0, end - clipDraft.start));
+        clipSel.style.left = (clipDraft.start / mx * 100) + '%';
+        clipSel.style.width = (Math.max(0, end - clipDraft.start) / mx * 100) + '%';
+      } else {
+        clipTotal.textContent = clipProbeError
+          ? 'Không đọc được file/link nhạc này (file chưa tải lên assets/music/ hoặc link sai).'
+          : 'Đang tải độ dài bài...';
+        clipLen.textContent = '';
+        clipSel.style.left = '0%';
+        clipSel.style.width = '100%';
+      }
+    }
+
+    function syncClipPreviewBtn() {
+      if (!clipPreviewBtn) return;
+      clipPreviewBtn.textContent = clipPreviewing && lastMusicState.playing ? '⏸ Dừng nghe thử' : '▶ Nghe thử đoạn';
+    }
+
+    function onMusicDuration(d) {
+      if (clipModal && !clipModal.hidden && d > 0) {
+        clipDur = d;
+        clipProbeError = false;
+        renderClipModal();
+      }
+    }
+
+    function probeAudioDuration(src) {
+      if (clipProbe) {
+        clipProbe.onloadedmetadata = clipProbe.onerror = null;
+        clipProbe = null;
+      }
+      var a = new Audio();
+      clipProbe = a;
+      a.preload = 'metadata';
+      a.onloadedmetadata = function () {
+        if (clipProbe !== a) return;
+        clipProbe = null;
+        if (Number.isFinite(a.duration) && a.duration > 0) {
+          clipDur = a.duration;
+        } else {
+          clipProbeError = true;
+        }
+        renderClipModal();
+      };
+      a.onerror = function () {
+        if (clipProbe !== a) return;
+        clipProbe = null;
+        clipProbeError = true;
+        renderClipModal();
+      };
+      a.src = src;
+    }
+
+    function stopClipTimer() {
+      if (clipTimer) {
+        clearInterval(clipTimer);
+        clipTimer = null;
+      }
+    }
+
+    function startClipTimer() {
+      stopClipTimer();
+      clipTimer = setInterval(function () {
+        if (clipModal.hidden) { stopClipTimer(); return; }
+        var mx = clipMax();
+        if (!mx || !lastMusicState.playing) { clipHead.style.display = 'none'; return; }
+        clipHead.style.display = 'block';
+        clipHead.style.left = Math.min(100, music.getCurrentTime() / mx * 100) + '%';
+      }, 200);
+    }
+
+    function openClipEditor() {
+      if (!(curTrack === 'custom' && curMusicUrl)) {
+        showToast('Hãy chọn file nhạc hoặc dán link nhạc trước nhé 🎵');
+        return;
+      }
+      clipDraft.start = curClipStart;
+      clipDraft.end = curClipEnd;
+      clipDur = music.getDuration() || 0;
+      clipProbeError = false;
+      clipPreviewing = false;
+      syncClipPreviewBtn();
+      renderClipModal();
+      clipModal.hidden = false;
+      startClipTimer();
+      if (!(clipDur > 0)) probeAudioDuration(resolveLocalMedia(curMusicUrl));
+    }
+
+    function closeClipEditor(apply) {
+      stopClipTimer();
+      if (clipProbe) {
+        clipProbe.onloadedmetadata = clipProbe.onerror = null;
+        clipProbe = null;
+      }
+      if (apply) {
+        curClipStart = clipDraft.start;
+        curClipEnd = clipDraft.end;
+        saveDraft();
+      }
+      music.setClip(curClipStart, curClipEnd, true);
+      if (clipPreviewing) {
+        music.stop();
+        clipPreviewing = false;
+      }
+      clipHead.style.display = 'none';
+      clipModal.hidden = true;
+      updateClipUi();
+      if (apply) {
+        showToast(curClipStart > 0 || curClipEnd > 0
+          ? 'Đã chọn đoạn nhạc ' + fmtTime(curClipStart) + ' → ' + (curClipEnd > 0 ? fmtTime(curClipEnd) : 'hết bài') + ' ✂️'
+          : 'Đang dùng cả bài hát 🎵');
+      }
+    }
+
+    if (clipOpenBtn) clipOpenBtn.onclick = openClipEditor;
+    if (clipStartIn) {
+      clipStartIn.oninput = function () {
+        var end = clipEndOrMax();
+        var v = Math.round(+clipStartIn.value);
+        if (v > end - 1) v = Math.max(0, end - 1);
+        clipDraft.start = v;
+        renderClipModal();
+      };
+      clipEndIn.oninput = function () {
+        var mx = clipMax();
+        var v = Math.round(+clipEndIn.value);
+        if (v < clipDraft.start + 1) v = Math.min(mx, clipDraft.start + 1);
+        clipDraft.end = v >= mx ? 0 : v;
+        renderClipModal();
+      };
+      clipStartNow.onclick = function () {
+        var t = Math.round(music.getCurrentTime());
+        clipDraft.start = Math.max(0, Math.min(t, clipEndOrMax() - 1));
+        renderClipModal();
+      };
+      clipEndNow.onclick = function () {
+        var mx = clipMax();
+        var t = Math.max(clipDraft.start + 1, Math.min(Math.round(music.getCurrentTime()), mx));
+        clipDraft.end = t >= mx ? 0 : t;
+        renderClipModal();
+      };
+      clipResetBtn.onclick = function () {
+        clipDraft.start = 0;
+        clipDraft.end = 0;
+        renderClipModal();
+      };
+      clipPreviewBtn.onclick = function () {
+        if (clipPreviewing && lastMusicState.playing) {
+          music.stop();
+          clipPreviewing = false;
+          syncClipPreviewBtn();
+          return;
+        }
+        music.setClip(clipDraft.start, clipDraft.end, false);
+        clipPreviewing = true;
+        music.restartClip();
+      };
+      clipCancelBtn.onclick = function () { closeClipEditor(false); };
+      clipDoneBtn.onclick = function () { closeClipEditor(true); };
+      clipModal.addEventListener('click', function (e) {
+        if (e.target === clipModal) closeClipEditor(false);
       });
     }
 
@@ -1069,6 +1447,7 @@
       if (customMusicBox) {
         customMusicBox.hidden = curTrack !== 'custom';
       }
+      updateClipUi();
     }
 
     /* Enable horizontal mouse-wheel scrolling on horizontal picker strips. */
@@ -1105,6 +1484,8 @@
       };
       if (trackToSave === 'custom' && urlToSave) {
         p.mu = urlToSave;
+        if (curClipStart > 0) p.ms = curClipStart;
+        if (curClipEnd > curClipStart) p.me = curClipEnd;
       }
       if (l.qh) {
         p.qh = l.qh;
@@ -1213,7 +1594,7 @@
         return;
       }
       if (curTrack === 'custom' && !SHARE.isValidExternalAudioUrl(curMusicUrl)) {
-        showToast('Nhạc từ file máy không gửi kèm link được — link sẽ bỏ qua nhạc hoặc hãy dán URL trực tiếp.', 3600);
+        showToast('Chưa có link/file nhạc hợp lệ — link chia sẻ sẽ không kèm nhạc.', 3600);
       }
       shHint.textContent = '';
       cpBtn.textContent = 'Sao chép liên kết';
@@ -1233,6 +1614,14 @@
             shPhotoWarn.hidden = false;
           } else {
             shPhotoWarn.hidden = true;
+          }
+        }
+        if (shMusicWarn) {
+          if (curTrack === 'custom' && curMusicUrl && !/^https?:\/\//i.test(curMusicUrl)) {
+            shMusicWarn.textContent = 'Nhạc dùng file "' + curMusicUrl + '" từ thư mục trang của bạn. Hãy chắc chắn file này đã được tải lên GitHub (assets/music/), nếu chưa người nhận sẽ không nghe được nhạc.';
+            shMusicWarn.hidden = false;
+          } else {
+            shMusicWarn.hidden = true;
           }
         }
         shNativeBtn.hidden = typeof navigator.share !== 'function';
@@ -1334,6 +1723,9 @@
 
           curTrack = payload.m;
           curMusicUrl = payload.mu || '';
+          curClipStart = payload.ms || 0;
+          curClipEnd = payload.me || 0;
+          music.setClip(curClipStart, curClipEnd, false);
           music.stop();
           music.setMuted(false);
           music.setCustomUrl(curMusicUrl, false);
@@ -1364,6 +1756,9 @@
 
         curTrack = draft.m || 'none';
         curMusicUrl = draft.mu || '';
+        curClipStart = draft.ms || 0;
+        curClipEnd = draft.me || 0;
+        music.setClip(curClipStart, curClipEnd, false);
         if (musicUrlInput) musicUrlInput.value = curMusicUrl;
         music.setCustomUrl(curMusicUrl, false);
         music.setTrack(curTrack, false);
@@ -1380,6 +1775,7 @@
         scene.setStyle({ tree: curTree, light: curLight });
         curTrack = 'none';
         curMusicUrl = '';
+        resetClip();
         if (musicUrlInput) musicUrlInput.value = '';
         music.setCustomUrl('', false);
         music.setTrack('none', false);
@@ -1387,6 +1783,7 @@
       }
       markPickers();
       setMode('creator');
+      restoreLocalMedia();
     }
 
     initTheme();

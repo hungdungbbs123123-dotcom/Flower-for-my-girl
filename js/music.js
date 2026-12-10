@@ -93,6 +93,7 @@
     var disarmFirstTap = null;
 
     var audioEl = null;
+    var clipWatchId = null;
 
     function getTrack(id) {
       return CFG.TRACK_MAP[id] || CFG.TRACK_MAP.none;
@@ -248,6 +249,13 @@
         audioEl = new Audio();
         audioEl.loop = false;
         audioEl.preload = 'auto';
+        /* Precise clip-end watcher: `timeupdate` only fires ~4x/second, so poll more often to loop on time. */
+        clipWatchId = setInterval(function () {
+          if (!audioEl || !playing || audioEl.paused) return;
+          if (clipEnd > clipStart && audioEl.currentTime >= clipEnd) {
+            seekToClipStart();
+          }
+        }, 100);
         audioEl.addEventListener('loadedmetadata', function () {
           if (cb.onDuration && Number.isFinite(audioEl.duration)) {
             cb.onDuration(audioEl.duration);
@@ -468,7 +476,26 @@
       }
     }
 
+    function getDuration() {
+      return audioEl && Number.isFinite(audioEl.duration) ? audioEl.duration : 0;
+    }
+
+    function getCurrentTime() {
+      return audioEl && Number.isFinite(audioEl.currentTime) ? audioEl.currentTime : 0;
+    }
+
+    /* Starts (or restarts) playback from the beginning of the selected clip. Must be called from a user action. */
+    function restartClip() {
+      if (!hasPlayableTrack()) return;
+      muted = false;
+      play();
+      if (audioEl) seekToClipStart();
+    }
+
     return {
+      getDuration: getDuration,
+      getCurrentTime: getCurrentTime,
+      restartClip: restartClip,
       setTrack: setTrack,
       setCustomUrl: setCustomUrl,
       setClip: setClip,
