@@ -116,17 +116,26 @@
         <div class="chips-scroll" id="tracks"></div>
         <div class="custom-music" id="custom-music-box" hidden>
           <div class="custom-music-row">
-            <input id="music-url" type="url" placeholder="Dán link file nhạc trực tiếp (https://.../nhac.mp3)"
-              maxlength="500" aria-label="Link nhạc ngoài">
+            <input id="music-url" type="text" inputmode="url" autocomplete="off"
+              placeholder="Dán link nhạc (https://.../nhac.mp3) hoặc assets/music/nhac.mp3" maxlength="500"
+              aria-label="Link nhạc ngoài">
             <button type="button" class="act main" id="music-apply">Nghe thử</button>
-            <label class="act file-lbl" title="Chọn file nhạc từ máy để nghe thử">
+            <label class="act file-lbl" title="Chọn file nhạc từ máy">
               📁 Chọn file
-              <input id="music-file" type="file" accept="audio/*" hidden>
+              <input id="music-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.opus,.flac,.webm" hidden>
             </label>
           </div>
-          <p class="music-note" id="music-note">Dùng link trực tiếp (.mp3, .m4a, .ogg) để người nhận link cũng nghe
-            được. Nếu chọn file từ máy chỉ nghe thử được trên máy bạn (muốn gửi kèm hãy tải file vào thư mục
-            assets/music/ trên GitHub).</p>
+          <div class="clip-line" id="clip-line" hidden>
+            <button type="button" class="act main" id="clip-open">✂️ Chọn đoạn nhạc</button>
+            <span class="clip-summary" id="clip-summary"></span>
+          </div>
+          <div class="music-file-box" id="music-file-box" hidden>
+            <p class="music-note" id="music-file-msg"></p>
+            <button type="button" class="act" id="music-file-save">⬇ Lưu file nhạc về máy</button>
+          </div>
+          <p class="music-note" id="music-note">Link trực tiếp (.mp3, .m4a, .ogg) thì người nhận nghe được ngay. Với
+            file chọn từ máy: bấm <b>Lưu file nhạc</b> rồi tải file đó vào thư mục <b>assets/music/</b> trên GitHub
+            (đúng tên file hiển thị) thì người nhận mới nghe được. Đoạn nhạc bạn cắt sẽ được lưu trong link.</p>
         </div>
       </div>
 
@@ -165,11 +174,47 @@
       <p class="sh-warn" id="sh-warn" hidden>Lưu ý: liên kết khá dài, một số ứng dụng nhắn tin có thể cắt bớt. Hãy kiểm
         tra lại sau khi gửi.</p>
       <p class="sh-warn" id="sh-photo-warn" hidden></p>
+      <p class="sh-warn" id="sh-music-warn" hidden></p>
       <p class="sh-hint" id="sh-hint" role="status"></p>
       <div class="lact">
         <button type="button" class="p" id="cp">Sao chép liên kết</button>
         <button type="button" id="sh-native" hidden>Chia sẻ...</button>
         <button type="button" id="shc">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Music clip picker -->
+  <div class="ov" id="clip" hidden>
+    <div class="shbox clip-box" role="dialog" aria-modal="true" aria-labelledby="clip-title">
+      <h3 id="clip-title">✂️ Chọn đoạn nhạc</h3>
+      <p>Kéo hai thanh trượt để chọn đoạn nhạc sẽ phát lặp lại cho người nhận. Bấm nghe thử để kiểm tra.</p>
+      <div class="clip-track" aria-hidden="true">
+        <div class="clip-sel" id="clip-sel"></div>
+        <div class="clip-head" id="clip-head"></div>
+      </div>
+      <div class="clip-meta"><span id="clip-total">Đang tải độ dài bài...</span><span id="clip-len"></span></div>
+      <div class="clip-row">
+        <label for="clip-start">Bắt đầu</label>
+        <input id="clip-start" type="range" min="0" max="0" step="1" value="0" disabled>
+        <output id="clip-start-val">0:00</output>
+      </div>
+      <button type="button" class="act mini" id="clip-start-now" disabled>⏱ Lấy vị trí đang phát làm điểm bắt
+        đầu</button>
+      <div class="clip-row">
+        <label for="clip-end">Kết thúc</label>
+        <input id="clip-end" type="range" min="0" max="0" step="1" value="0" disabled>
+        <output id="clip-end-val">Hết bài</output>
+      </div>
+      <button type="button" class="act mini" id="clip-end-now" disabled>⏱ Lấy vị trí đang phát làm điểm kết
+        thúc</button>
+      <div class="lact">
+        <button type="button" id="clip-preview" disabled>▶ Nghe thử đoạn</button>
+        <button type="button" id="clip-reset" disabled>↺ Cả bài</button>
+      </div>
+      <div class="lact">
+        <button type="button" id="clip-cancel">Hủy</button>
+        <button type="button" class="p" id="clip-done">Xong</button>
       </div>
     </div>
   </div>
