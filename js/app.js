@@ -1122,11 +1122,13 @@
 
     function updateClipUi() {
       var hasSrc = curTrack === 'custom' && !!curMusicUrl;
-      if (clipLine) clipLine.hidden = !hasSrc;
+      if (clipOpenBtn) clipOpenBtn.classList.toggle('is-wait', !hasSrc);
       if (clipSummary) {
-        clipSummary.textContent = curClipStart > 0 || curClipEnd > 0
-          ? 'Đang phát đoạn ' + fmtTime(curClipStart) + ' → ' + (curClipEnd > 0 ? fmtTime(curClipEnd) : 'hết bài')
-          : 'Đang dùng cả bài hát.';
+        clipSummary.textContent = !hasSrc
+          ? 'Hãy chọn file nhạc (hoặc dán link rồi bấm Nghe thử) trước, sau đó bấm nút này để cắt đoạn.'
+          : curClipStart > 0 || curClipEnd > 0
+            ? 'Đang phát đoạn ' + fmtTime(curClipStart) + ' → ' + (curClipEnd > 0 ? fmtTime(curClipEnd) : 'hết bài')
+            : 'Đang dùng cả bài hát.';
       }
       var blob = hasSrc ? localBlobs[curMusicUrl] : null;
       if (musicFileBox) musicFileBox.hidden = !blob;

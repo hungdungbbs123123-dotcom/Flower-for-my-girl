@@ -1714,3 +1714,7 @@ textarea.nt-field {
   white-space: normal;
   line-height: 1.2;
 }
+
+.act.is-wait {
+  opacity: 0.6;
+}
