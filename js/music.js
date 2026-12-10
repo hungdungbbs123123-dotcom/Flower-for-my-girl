@@ -236,7 +236,7 @@
         if (Math.abs(audioEl.currentTime - target) > 0.25) {
           audioEl.currentTime = target;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     function startAudioFile(src) {
@@ -274,7 +274,7 @@
           if (!playing) return;
           seekToClipStart();
           if (!muted && !document.hidden) {
-            audioEl.play().catch(function () {});
+            audioEl.play().catch(function () { });
           }
         });
         audioEl.addEventListener('error', function () {

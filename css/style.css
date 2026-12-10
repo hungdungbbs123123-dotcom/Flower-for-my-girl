@@ -1718,3 +1718,8 @@ textarea.nt-field {
 .act.is-wait {
   opacity: 0.6;
 }
+
+.clip-summary.is-warn {
+  color: #ff9aa8;
+  font-weight: 600;
+}

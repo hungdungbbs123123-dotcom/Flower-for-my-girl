@@ -1122,6 +1122,7 @@
 
     function updateClipUi() {
       var hasSrc = curTrack === 'custom' && !!curMusicUrl;
+      if (clipSummary) clipSummary.classList.remove('is-warn');
       if (clipOpenBtn) clipOpenBtn.classList.toggle('is-wait', !hasSrc);
       if (clipSummary) {
         clipSummary.textContent = !hasSrc
@@ -1325,7 +1326,18 @@
 
     function openClipEditor() {
       if (!(curTrack === 'custom' && curMusicUrl)) {
-        showToast('Hãy chọn file nhạc hoặc dán link nhạc trước nhé 🎵');
+        /* A link that was typed but not yet applied: apply it now so one click is enough. */
+        var typed = musicUrlInput ? musicUrlInput.value.trim() : '';
+        if (typed && SHARE.isValidExternalAudioUrl(typed)) {
+          applyCustomMusicUrl();
+        }
+      }
+      if (!(curTrack === 'custom' && curMusicUrl)) {
+        if (clipSummary) {
+          clipSummary.textContent = '⚠️ Chưa có nhạc: hãy bấm "📁 Chọn file" hoặc dán link nhạc (.mp3...) vào ô phía trên rồi bấm "Nghe thử", sau đó mới cắt đoạn được.';
+          clipSummary.classList.add('is-warn');
+        }
+        if (musicUrlInput) musicUrlInput.focus();
         return;
       }
       clipDraft.start = curClipStart;
